@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 
-const MARKS = ["test-login", "Test Aarav", "test.iitr.ac.in"];
+const MARKS = ["test-login", "Aarav", "test.iitr.ac.in"];
 
 function workerCode(...flags: string[]): string {
   const out = mkdtempSync(join(tmpdir(), "pokerwise-"));

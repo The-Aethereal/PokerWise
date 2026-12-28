@@ -4,10 +4,12 @@ import type { JWTVerifyGetKey } from "jose";
 import { z } from "zod";
 import { THEMES } from "../shared/config";
 import { cleanNickname } from "../shared/nickname";
-import type { MeResponse, SignInProblem } from "../shared/api";
+import type { Me, MeResponse, SignInProblem } from "../shared/api";
+import { CommandBody, NewGameBody } from "../shared/games";
 import { savePreferences, SESSION_SECONDS, signIn, signOut, userForToken, type Identity } from "./accounts";
 import { randomToken, sha256 } from "./bytes";
 import { checkEligibility } from "./eligibility";
+import { currentGame, listMembers, readGame, readLog, sendCommand, startGame, takeOver } from "./games";
 import { authorizeUrl, exchangeCode, googleKeys, verifyIdToken, type Fetch, type GoogleClient } from "./google";
 import { testPlayer } from "./test-login";
 
@@ -116,6 +118,44 @@ export function createApp(fetcher: Fetch = (url, init) => fetch(url, init)): Hon
     }
     return c.json<MeResponse>({ user: await currentUser(c) });
   });
+
+  const signedIn = async (c: Ctx, answer: (me: Me) => Promise<Response>) => {
+    const me = await currentUser(c);
+    return me ? answer(me) : c.json({ error: "signed_out" }, 401);
+  };
+  const missing = (c: Ctx) => c.json({ error: "not_found" }, 404);
+  const outcome = (c: Ctx, result: Awaited<ReturnType<typeof sendCommand>>) => {
+    if (!result) return missing(c);
+    return result.ok ? c.json({ game: result.game }) : c.json({ error: result.problem, game: result.game }, 409);
+  };
+
+  app.get("/api/members", (c) => signedIn(c, async () => c.json({ members: await listMembers(c.env.DB) })));
+  app.get("/api/games/current", (c) => signedIn(c, async (me) => c.json({ game: await currentGame(c.env, me) })));
+  app.post("/api/games", (c) =>
+    signedIn(c, async (me) => {
+      const body = NewGameBody.safeParse(await c.req.json().catch(() => null));
+      return body.success ? outcome(c, await startGame(c.env, me, body.data)) : c.json({ error: "bad_request" }, 400);
+    }),
+  );
+  app.get("/api/games/:id", (c) =>
+    signedIn(c, async (me) => {
+      const game = await readGame(c.env, me, c.req.param("id"));
+      return game ? c.json({ game }) : missing(c);
+    }),
+  );
+  app.get("/api/games/:id/log", (c) =>
+    signedIn(c, async (me) => {
+      const entries = await readLog(c.env, me, c.req.param("id"));
+      return entries ? c.json({ entries }) : missing(c);
+    }),
+  );
+  app.post("/api/games/:id/commands", (c) =>
+    signedIn(c, async (me) => {
+      const body = CommandBody.safeParse(await c.req.json().catch(() => null));
+      return body.success ? outcome(c, await sendCommand(c.env, me, c.req.param("id"), body.data)) : c.json({ error: "bad_request" }, 400);
+    }),
+  );
+  app.post("/api/games/:id/takeover", (c) => signedIn(c, async (me) => outcome(c, await takeOver(c.env, me, c.req.param("id")))));
 
   app.notFound((c) => c.json({ error: "not_found" }, 404));
   return app;

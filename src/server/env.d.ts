@@ -1,5 +1,6 @@
 interface PokerWiseEnv {
   DB: D1Database;
+  TABLES: DurableObjectNamespace<import("./table").Table>;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
   ADMIN_EMAILS?: string;
