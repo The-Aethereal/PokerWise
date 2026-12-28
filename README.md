@@ -35,10 +35,9 @@ Everything here fits Cloudflare's free plan.
 3. **Site.** Run `npm run deploy`. It prints the live address, `https://pokerwise.<your-name>.workers.dev`.
 4. **Google.** At <https://console.cloud.google.com>:
    1. Create a project called PokerWise.
-   2. Open **Google Auth Platform** and choose **Get started**. App name: PokerWise. Audience: **External**. Do not upload a logo, because that starts a review by Google.
+   2. Open **Google Auth Platform** and choose **Get started**. App name: PokerWise. Audience: **External**.
    3. Under **Data Access**, add only `openid`, `userinfo.email` and `userinfo.profile`.
-   4. Under **Audience**, choose **Publish app**.
-   5. Under **Clients**, create a client of type **Web application**. Add one **Authorized redirect URI**: the live address followed by `/auth/google/callback`.
+   4. Under **Clients**, create a client of type **Web application**. Add one **Authorized redirect URI**: the live address followed by `/auth/google/callback`.
 5. **Secrets.** Run each of these and paste the value when asked:
 
    ```bash
@@ -48,6 +47,8 @@ Everything here fits Cloudflare's free plan.
    ```
 
    `ADMIN_EMAILS` is a comma-separated list. They must be IITR addresses, because nobody else can sign in.
+6. **Try it in Testing.** Under **Audience**, add an IITR account and a Gmail account as **Test users**. While the status is Testing, Google turns everyone else away. Check that the IITR account gets in and that PokerWise itself refuses the Gmail one.
+7. **Publish.** Google keeps **Publish app** switched off until **Branding** is complete. There, fill in the app name, the support email, the home page (the live address) and the privacy policy (the live address followed by `/privacy`). If asked for an authorised domain, give `<your-name>.workers.dev`. Do not upload a logo, because that starts a review by Google. Then choose **Audience**, **Publish app**.
 
 After that, `npm run deploy` is all an update needs.
 
