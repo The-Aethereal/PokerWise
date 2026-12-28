@@ -19,6 +19,6 @@
     // Everything else is a static file, which is free and does not start the Worker.
     "run_worker_first": ["/api/*", "/auth/*"]
   },
-  // The first deploy creates the database and writes its id here. The id is not a secret.
-  "d1_databases": [{ "binding": "DB", "database_name": "pokerwise", "migrations_dir": "migrations" }]
+  // The id is not a secret: it is useless without access to the Cloudflare account.
+  "d1_databases": [{ "binding": "DB", "database_name": "pokerwise", "database_id": "2d5ee728-e758-462c-abbf-50dbdf3852c4", "migrations_dir": "migrations" }]
 }
