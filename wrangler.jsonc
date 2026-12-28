@@ -7,7 +7,8 @@
   "workers_dev": true,
   // Per-version preview addresses would not be registered with Google, so sign-in would fail there.
   "preview_urls": false,
-  "observability": { "enabled": true },
+  // Only what our own code logs. Cloudflare's per-request logs would hold addresses, including Google's sign-in codes.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } },
   // Fake players for local tests. Only the test commands in package.json turn this on.
   // Minifying is what removes the switched-off code, so keep it on.
   "minify": true,

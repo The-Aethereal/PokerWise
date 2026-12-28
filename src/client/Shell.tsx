@@ -9,7 +9,7 @@ const TABS = [
   { href: "/you", text: "nav.you", Icon: YouIcon },
 ] as const;
 
-const BRAND = "PokerWise"; // a name, so it is the same in every language
+export const BRAND = "PokerWise"; // a name, so it is the same in every language
 
 export function Wordmark() {
   return <span className="wordmark">{BRAND}</span>;

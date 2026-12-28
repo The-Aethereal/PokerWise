@@ -54,6 +54,11 @@ legend { padding: 0; }
 .table-scene { width: 132vw; max-width: none; margin: auto 0 -60px -20vw; padding-top: 16px; flex: none; }
 .notice { border-radius: 14px; background: var(--raised); box-shadow: inset 0 0 0 1.5px var(--problem); padding: 16px; display: grid; gap: 6px; }
 .notice h2 { font-size: 1.1875rem; color: var(--problem); }
+.text-link { display: inline-flex; align-items: center; justify-self: start; min-height: 44px; }
+
+/* Privacy */
+.privacy { display: grid; gap: 28px; justify-items: start; max-width: 720px; margin: 0 auto; padding: 20px 20px 56px; }
+.privacy section { display: grid; gap: 10px; }
 
 /* Shell */
 .shell > header { padding: 16px 20px 0; }

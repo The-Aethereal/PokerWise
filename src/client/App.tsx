@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, Route, Switch } from "wouter";
+import { Link, Route, Switch, useLocation } from "wouter";
 import type { Me } from "../shared/api";
 import { loadMe } from "./api";
 import { setLanguage, useText } from "./i18n";
 import { Ledger } from "./pages/Ledger";
 import { Play } from "./pages/Play";
+import { Privacy } from "./pages/Privacy";
 import { Welcome } from "./pages/Welcome";
 import { You } from "./pages/You";
 import { Shell, Wordmark } from "./Shell";
@@ -14,6 +15,7 @@ type State = { status: "loading" } | { status: "offline" } | { status: "ready"; 
 
 export function App() {
   const t = useText();
+  const [path] = useLocation();
   const [state, setState] = useState<State>({ status: "loading" });
 
   const load = useCallback(async () => {
@@ -31,6 +33,7 @@ export function App() {
   }, []);
   useEffect(() => void load(), [load]);
 
+  if (path === "/privacy") return <Privacy />; // needs no account and no connection to the server
   if (state.status === "loading") {
     return (
       <div className="centred" role="status" aria-label={t("loading")}>

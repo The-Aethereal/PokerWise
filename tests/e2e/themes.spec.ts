@@ -74,7 +74,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
         { theme, nickname: "Queen of Spades" },
       );
       expect(saved).toBe(200);
-      for (const path of ["/", "/ledger", "/you"]) {
+      for (const path of ["/", "/ledger", "/you", "/privacy"]) {
         await page.goto(path);
         await page.getByRole("heading", { level: 1 }).waitFor();
         await expect(page.locator("html")).toHaveAttribute("data-theme", theme);

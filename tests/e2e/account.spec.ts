@@ -67,3 +67,18 @@ test("the live site's headers and addresses behave", async ({ page }) => {
   await page.goto("/no-such-page");
   await expect(page.getByRole("heading", { name: "There’s nothing at this address" })).toBeVisible();
 });
+
+test("anyone can read the privacy page, even while the server is unreachable", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Privacy" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "What PokerWise knows about you" })).toBeVisible();
+  await page.route("**/api/me", (route) => route.abort());
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "What PokerWise knows about you" })).toBeVisible();
+  await page.unroute("**/api/me");
+  await page.getByRole("link", { name: "Back to PokerWise" }).click();
+  await signInAs(page, 6);
+  await page.goto("/you");
+  await page.getByRole("link", { name: "Privacy" }).click();
+  await expect(page).toHaveURL(/\/privacy$/);
+});

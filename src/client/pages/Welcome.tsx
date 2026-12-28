@@ -1,3 +1,4 @@
+import { Link } from "wouter";
 import { SIGN_IN_PROBLEMS, type SignInProblem } from "../../shared/api";
 import { GoogleIcon } from "../art/icons";
 import { TableScene } from "../art/TableScene";
@@ -30,6 +31,9 @@ export function Welcome() {
             {t("welcome.signIn")}
           </a>
           <p className="help">{t("welcome.who")}</p>
+          <Link className="text-link" href="/privacy">
+            {t("privacy.link")}
+          </Link>
         </div>
       </div>
       <TableScene />

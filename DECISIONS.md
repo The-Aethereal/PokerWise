@@ -17,3 +17,4 @@ Choices made where the brief was silent, newest phase last.
 - **Fonts:** Young Serif for headings and card ranks, Instrument Sans for the rest. Both are served from our own site.
 - **The brand name and Google's logo colours** are the only interface items outside the language and token files.
 - **Licence:** MIT.
+- **The privacy page must match the code.** Update it whenever what is stored, shown or logged changes, starting with games and the ledger. Cloudflare's per-request logs are off, so its statement about logs stays true.

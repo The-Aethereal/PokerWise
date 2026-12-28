@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { Link } from "wouter";
 import type { Me } from "../../shared/api";
 import { NICKNAME_MAX, REPOSITORY_URL, THEMES, type Theme } from "../../shared/config";
 import { cleanNickname } from "../../shared/nickname";
@@ -187,6 +188,9 @@ function About({ onSignedOut }: { onSignedOut: () => void }) {
       <p>
         <a href={REPOSITORY_URL}>{t("you.source")}</a>
       </p>
+      <Link className="text-link" href="/privacy">
+        {t("privacy.link")}
+      </Link>
       {__COMMIT__ && (
         <p className="help">
           <a href={`${REPOSITORY_URL}/commit/${__COMMIT__}`}>{t("you.version", { commit: __COMMIT__.slice(0, 7) })}</a>
