@@ -1,6 +1,6 @@
 # Progress
 
-**Phase 1 (Foundation): built and tested locally, not deployed yet.** It needs the accounts listed under "First deployment" in README.md.
+**Phase 1 (Foundation): deployed, waiting for Google sign-in to be connected.** Next: README.md, "First deployment", from step 4.
 
 ## Works
 - Google sign-in for IITR accounts, with a friendly refusal for everyone else (tested against a stand-in for Google)
@@ -10,7 +10,7 @@
 - Five themes, English language file, installable from the browser
 
 ## Unfinished in this phase
-- First deployment
+- Google client, secrets, test users, Branding and Publish app
 - A real IITR login, a real Gmail refusal, and a check of the `hd` value IITR accounts send. If it is missing or different, ask Suryansh; do not loosen the check.
 
 ## Known problems
