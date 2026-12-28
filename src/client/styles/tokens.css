@@ -20,6 +20,7 @@
   --accent-hover: color-mix(in oklab, white 18%, var(--accent));
   --problem: #ffab9c;
   --shadow: rgb(0 0 0 / 0.35);
+  --veil: rgb(0 0 0 / 0.6);
   --card-face: #fcfaf4;
   --card-red: #b81d2c;
   --card-black: #1c1b22;

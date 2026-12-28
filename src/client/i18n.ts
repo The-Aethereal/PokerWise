@@ -27,8 +27,17 @@ export async function setLanguage(code: string): Promise<void> {
 
 export function translate(key: TextKey, values: Record<string, string | number> = {}): string {
   const text = current[key] ?? english[key];
-  return text.replace(/\{(\w+)\}/g, (whole, name: string) => String(values[name] ?? whole));
+  return text.replace(/\{(\w+)\}/g, (whole, name: string) => {
+    const value = values[name];
+    return value === undefined ? whole : typeof value === "number" ? chips(value) : value;
+  });
 }
+
+export const currentLanguage = () => currentCode;
+
+/** Whole numbers the way the reader's language writes them. */
+export const chips = (n: number) => new Intl.NumberFormat(currentCode).format(n);
+export const signed = (n: number) => new Intl.NumberFormat(currentCode, { signDisplay: "exceptZero" }).format(n);
 
 /** Re-renders the component when the language changes. */
 export function useText(): typeof translate {

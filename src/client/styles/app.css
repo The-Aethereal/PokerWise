@@ -101,7 +101,7 @@ legend { padding: 0; }
 label[for], legend, dt { font-weight: 650; }
 .field-row { display: flex; flex-wrap: wrap; gap: 10px; }
 .field-row input { flex: 1 1 180px; min-width: 0; }
-input:not([type="radio"]), select { min-height: var(--tap); padding: 10px 14px; border: 1.5px solid var(--control-line); border-radius: 12px; background-color: var(--raised); }
+input:not([type="radio"], [type="range"]), select { min-height: var(--tap); padding: 10px 14px; border: 1.5px solid var(--control-line); border-radius: 12px; background-color: var(--raised); }
 input[aria-invalid="true"] { border-color: var(--problem); }
 .status { font-weight: 550; }
 .status:empty { display: none; }

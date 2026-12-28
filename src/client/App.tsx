@@ -3,9 +3,12 @@ import { Link, Route, Switch, useLocation } from "wouter";
 import type { Me } from "../shared/api";
 import { loadMe } from "./api";
 import { setLanguage, useText } from "./i18n";
+import { Game } from "./pages/Game";
 import { Ledger } from "./pages/Ledger";
+import { NewGame } from "./pages/NewGame";
 import { Play } from "./pages/Play";
 import { Privacy } from "./pages/Privacy";
+import { Setup } from "./pages/Setup";
 import { Welcome } from "./pages/Welcome";
 import { You } from "./pages/You";
 import { Shell, Wordmark } from "./Shell";
@@ -54,11 +57,19 @@ export function App() {
   }
   const { me } = state;
   if (!me) return <Welcome />;
+  const table = /^\/game\/([\w-]+)$/.exec(path)?.[1];
+  if (table) return <Game key={table} id={table} me={me} />;
   return (
     <Shell>
       <Switch>
         <Route path="/">
           <Play me={me} />
+        </Route>
+        <Route path="/new">
+          <NewGame />
+        </Route>
+        <Route path="/new/setup">
+          <Setup me={me} />
         </Route>
         <Route path="/ledger">
           <Ledger />

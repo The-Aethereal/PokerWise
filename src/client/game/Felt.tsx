@@ -1,0 +1,96 @@
+import type { CSSProperties } from "react";
+import { potTotal, readyPlayers } from "../../engine/engine";
+import type { GameState, Seat, Street } from "../../engine/types";
+import type { GameView } from "../../shared/games";
+import { chips, useText, type TextKey } from "../i18n";
+
+/** Seat places as [left %, top %], clockwise from the bottom of the table. */
+const LEFT = { 1: [50], 2: [72, 28], 3: [76, 50, 24] } as const;
+function places(n: number): [number, number][] {
+  const side = LEFT[n <= 4 ? 1 : n <= 7 ? 2 : 3];
+  const top = n - 1 - side.length * 2;
+  const left = n === 2 ? [] : side.map((y): [number, number] => [0, n === 3 ? 30 : y]);
+  const right = [...left].reverse().map(([, y]): [number, number] => [100, y]);
+  const across: [number, number][] = n === 2 || top === 1 ? [[50, 0]] : top === 2 ? [[24, 0], [76, 0]] : [];
+  return [[50, 100], ...left, ...across, ...right];
+}
+
+const BOARD: Record<Street, number> = { preflop: 0, flop: 3, turn: 4, river: 5 };
+
+export function Felt({ game }: { game: GameView }) {
+  const t = useText();
+  const { state, names } = game;
+  const hand = state.hand;
+  const spots = places(state.seats.length);
+  const live = state.phase === "betting" || state.phase === "showdown";
+  const dealt = live ? BOARD[hand!.street] : 0;
+  const pots = state.phase === "showdown" ? hand!.pots : [];
+  return (
+    <section className="table" aria-label={t("game.table")}>
+      <div className="table-top">
+        <div className="middle">
+          <span className="middle-label">{t("game.pot")}</span>
+          <span className="middle-pot">{chips(potTotal(state))}</span>
+          <span className="board" role="img" aria-label={t("game.board", { count: dealt })}>
+            {[0, 1, 2, 3, 4].map((i) => (
+              <span key={i} className={i < dealt ? "slot dealt" : "slot"} />
+            ))}
+          </span>
+          {pots.length > 1 && (
+            <ul className="pot-list">
+              {pots.map((pot, i) => (
+                <li key={i} className={pot.shares ? "done" : undefined}>
+                  {potName(t, i)} {chips(pot.amount)}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+      <ol className="seats">
+        {state.seats.map((seat, i) => {
+          const [x, y] = spots[i]!;
+          return <SeatPlate key={seat.id} seat={seat} state={state} name={names[seat.id]!.realName} style={{ "--x": x, "--y": y } as CSSProperties} low={y > 60} />;
+        })}
+      </ol>
+    </section>
+  );
+}
+
+export function potName(t: ReturnType<typeof useText>, i: number): string {
+  return i === 0 ? t("pot.main") : t("pot.side", { number: i });
+}
+
+function SeatPlate({ seat, state, name, style, low }: { seat: Seat; state: GameState; name: string; style: CSSProperties; low: boolean }) {
+  const t = useText();
+  const live = state.phase === "betting" || state.phase === "showdown";
+  const turn = state.hand?.toAct === seat.id;
+  const out = live ? !seat.dealtIn : !readyPlayers(state).includes(seat.id);
+  let note: TextKey | null = null;
+  if (seat.folded) note = "seat.folded";
+  else if (live && seat.dealtIn && seat.stack === 0) note = "seat.allIn";
+  else if (seat.sittingOut) note = "seat.out";
+  else if (out && seat.stack === 0) note = "seat.noChips";
+  else if (live && out) note = "seat.nextHand";
+  const dealer = state.handNumber > 0 && (live ? state.hand!.button : state.button) === seat.id;
+  return (
+    <li className={["plate", turn && "turn", (out || seat.folded) && "faded", low && "low"].filter(Boolean).join(" ")} style={style} aria-current={turn || undefined}>
+      <span className="plate-name">{name}</span>
+      <span className="plate-stack">
+        {chips(seat.stack)}
+        {note && <span className="plate-note"> {t(note)}</span>}
+      </span>
+      {seat.bet > 0 && (
+        <span className="plate-bet">
+          <span className="visually-hidden">{t("seat.bet")} </span>
+          {chips(seat.bet)}
+        </span>
+      )}
+      {dealer && (
+        <span className="plate-dealer" role="img" aria-label={t("seat.dealer")}>
+          {t("seat.dealerMark")}
+        </span>
+      )}
+    </li>
+  );
+}

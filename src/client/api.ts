@@ -1,30 +1,37 @@
 import type { MeResponse } from "../shared/api";
 import type { Theme } from "../shared/config";
+import type { CommandBody, GameView, LogEntry, Member, NewGameBody } from "../shared/games";
 
+/** The server answered, but said no. A lost connection throws the browser's own error instead. */
 export class ApiError extends Error {
-  constructor(readonly code: string) {
+  constructor(
+    readonly code: string,
+    readonly status: number,
+    /** The game as it really stands, when the server sent it. */
+    readonly game?: GameView,
+  ) {
     super(code);
   }
 }
 
-async function call(path: string, init?: RequestInit): Promise<Response> {
+async function call<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+  const init = body === undefined ? { method } : { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) };
   const response = await fetch(path, init);
   if (!response.ok) {
-    const body = (await response.json().catch(() => ({}))) as { error?: string };
-    throw new ApiError(body.error ?? "server_error");
+    const answer = (await response.json().catch(() => ({}))) as { error?: string; game?: GameView };
+    throw new ApiError(answer.error ?? "server_error", response.status, answer.game);
   }
-  return response;
+  return (response.status === 204 ? undefined : await response.json()) as T;
 }
 
-export async function loadMe(): Promise<MeResponse> {
-  return (await call("/api/me")).json() as Promise<MeResponse>;
-}
+export const loadMe = () => call<MeResponse>("/api/me");
+export const saveMe = (changes: { nickname?: string; theme?: Theme; language?: string }) => call<MeResponse>("/api/me", "PATCH", changes);
+export const signOut = () => call<void>("/auth/signout", "POST");
 
-export async function saveMe(changes: { nickname?: string; theme?: Theme; language?: string }): Promise<MeResponse> {
-  const init = { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(changes) };
-  return (await call("/api/me", init)).json() as Promise<MeResponse>;
-}
-
-export async function signOut(): Promise<void> {
-  await call("/auth/signout", { method: "POST" });
-}
+export const loadMembers = async () => (await call<{ members: Member[] }>("/api/members")).members;
+export const loadCurrentGame = async () => (await call<{ game: GameView | null }>("/api/games/current")).game;
+export const loadGame = async (id: string) => (await call<{ game: GameView }>(`/api/games/${id}`)).game;
+export const loadLog = async (id: string) => (await call<{ entries: LogEntry[] }>(`/api/games/${id}/log`)).entries;
+export const startGame = async (body: NewGameBody) => (await call<{ game: GameView }>("/api/games", "POST", body)).game;
+export const sendCommand = async (id: string, body: CommandBody) => (await call<{ game: GameView }>(`/api/games/${id}/commands`, "POST", body)).game;
+export const takeOver = async (id: string) => (await call<{ game: GameView }>(`/api/games/${id}/takeover`, "POST")).game;
