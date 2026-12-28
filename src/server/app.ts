@@ -1,0 +1,141 @@
+import { Hono, type Context } from "hono";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import type { JWTVerifyGetKey } from "jose";
+import { z } from "zod";
+import { THEMES } from "../shared/config";
+import { cleanNickname } from "../shared/nickname";
+import type { MeResponse, SignInProblem } from "../shared/api";
+import { savePreferences, SESSION_SECONDS, signIn, signOut, userForToken, type Identity } from "./accounts";
+import { randomToken, sha256 } from "./bytes";
+import { checkEligibility } from "./eligibility";
+import { authorizeUrl, exchangeCode, googleKeys, verifyIdToken, type Fetch, type GoogleClient } from "./google";
+import { testPlayer } from "./test-login";
+
+type App = { Bindings: PokerWiseEnv };
+type Ctx = Context<App>;
+
+const SESSION = "__Host-session";
+const PENDING = "__Host-signin";
+const PENDING_SECONDS = 10 * 60;
+const COOKIE = { path: "/", secure: true, httpOnly: true, sameSite: "Lax" } as const;
+
+const PreferencesBody = z.strictObject({
+  nickname: z.string().max(500).nullable().optional(),
+  theme: z.enum(THEMES).optional(),
+  language: z.string().regex(/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/).optional(),
+});
+
+export function createApp(fetcher: Fetch = (url, init) => fetch(url, init)): Hono<App> {
+  const app = new Hono<App>();
+  let keys: JWTVerifyGetKey | undefined; // Google's public keys, kept while this Worker instance lives.
+
+  app.use(async (c, next) => {
+    // Cookies are SameSite=Lax already; this also refuses any changing request sent from another site.
+    if (c.req.method !== "GET" && c.req.method !== "HEAD" && c.req.header("origin") !== new URL(c.req.url).origin) {
+      return c.json({ error: "wrong_origin" }, 403);
+    }
+    await next();
+    c.header("cache-control", "no-store");
+    c.header("x-content-type-options", "nosniff");
+    c.header("referrer-policy", "no-referrer");
+  });
+
+  app.onError((error, c) => {
+    console.error(JSON.stringify({ event: "server_error", path: new URL(c.req.url).pathname, message: error.message }));
+    return c.json({ error: "server_error" }, 500);
+  });
+
+  app.get("/auth/google", async (c) => {
+    const client = googleClient(c);
+    if (!client) return backWith(c, "not_configured");
+    const [state, nonce, verifier] = [randomToken(), randomToken(), randomToken()];
+    setCookie(c, PENDING, [state, nonce, verifier].join("."), { ...COOKIE, maxAge: PENDING_SECONDS });
+    return c.redirect(authorizeUrl(client, { state, nonce, challenge: await sha256(verifier) }));
+  });
+
+  app.get("/auth/google/callback", async (c) => {
+    const client = googleClient(c);
+    if (!client) return backWith(c, "not_configured");
+    const [state, nonce, verifier] = (getCookie(c, PENDING) ?? "").split(".");
+    deleteCookie(c, PENDING, COOKIE);
+    if (!state || !nonce || !verifier || c.req.query("state") !== state) return backWith(c, "expired");
+    if (c.req.query("error")) return backWith(c, "cancelled");
+    const code = c.req.query("code");
+    if (!code) return backWith(c, "failed");
+
+    let claims;
+    try {
+      keys ??= googleKeys(fetcher);
+      claims = await verifyIdToken(await exchangeCode(fetcher, client, code, verifier), keys, client.id, nonce);
+    } catch (error) {
+      console.warn(JSON.stringify({ event: "signin_failed", message: (error as Error).message }));
+      return backWith(c, "failed");
+    }
+
+    const eligible = checkEligibility(claims);
+    // `hd` names an organisation, not a person. It is logged so the first real IITR login can be checked.
+    console.log(JSON.stringify({ event: "signin", result: eligible.ok ? "ok" : eligible.reason, hd: claims.hd ?? null }));
+    if (!eligible.ok) return backWith(c, eligible.reason);
+
+    const email = claims.email as string;
+    const name = typeof claims.name === "string" && claims.name.trim() ? claims.name.trim() : email.split("@")[0]!;
+    await startSession(c, { sub: claims.sub!, email, name });
+    return c.redirect("/");
+  });
+
+  app.post("/auth/signout", async (c) => {
+    const token = getCookie(c, SESSION);
+    if (token) await signOut(c.env.DB, token);
+    deleteCookie(c, SESSION, COOKIE);
+    return c.body(null, 204);
+  });
+
+  if (__TEST_LOGIN__) {
+    app.get("/auth/test-login", async (c) => {
+      const who = testPlayer(Number(c.req.query("player") ?? 1));
+      if (!who) return c.json({ error: "no_such_player" }, 404);
+      await startSession(c, who);
+      return c.redirect("/");
+    });
+  }
+
+  app.get("/api/me", async (c) => c.json<MeResponse>({ user: await currentUser(c) }));
+
+  app.patch("/api/me", async (c) => {
+    const user = await currentUser(c);
+    if (!user) return c.json({ error: "signed_out" }, 401);
+    const body = PreferencesBody.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: "bad_request" }, 400);
+    const { nickname, ...rest } = body.data;
+    if (nickname === undefined) {
+      await savePreferences(c.env.DB, user.id, rest);
+    } else {
+      const cleaned = cleanNickname(nickname ?? "");
+      if (!cleaned.ok) return c.json({ error: `nickname_${cleaned.problem}` }, 400);
+      await savePreferences(c.env.DB, user.id, { ...rest, nickname: cleaned.value });
+    }
+    return c.json<MeResponse>({ user: await currentUser(c) });
+  });
+
+  app.notFound((c) => c.json({ error: "not_found" }, 404));
+  return app;
+}
+
+function googleClient(c: Ctx): GoogleClient | null {
+  const { GOOGLE_CLIENT_ID: id, GOOGLE_CLIENT_SECRET: secret } = c.env;
+  if (!id || !secret) return null;
+  return { id, secret, redirectUri: `${new URL(c.req.url).origin}/auth/google/callback` };
+}
+
+function backWith(c: Ctx, problem: SignInProblem) {
+  return c.redirect(`/?signin=${problem}`);
+}
+
+async function startSession(c: Ctx, who: Identity) {
+  setCookie(c, SESSION, await signIn(c.env.DB, who, Date.now()), { ...COOKIE, maxAge: SESSION_SECONDS });
+}
+
+async function currentUser(c: Ctx) {
+  const token = getCookie(c, SESSION);
+  return token ? userForToken(c.env.DB, token, Date.now(), c.env.ADMIN_EMAILS) : null;
+}
