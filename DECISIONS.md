@@ -33,3 +33,4 @@ Choices made where the brief was silent, newest phase last.
 - **Any seated player can take the game over on their own phone**, and it is logged. Without this a dead phone would lock everyone in an unfinished game until phase 4 brings host changes.
 - **Only people in a game can open it** for now. Spectators come in phase 4.
 - **Any signed-in player can be picked for a game**, unless they are seated at another.
+- **Files are rechecked on every visit** instead of being kept for a year. While a deploy spreads, a missing file is answered with the home page, and a browser that kept that answer would stay broken.

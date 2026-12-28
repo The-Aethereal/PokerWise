@@ -1,6 +1,6 @@
 # Progress
 
-**Phase 2 (Engine and real-cards mode on one phone): finished, not deployed yet.** The live site still shows phase 1. Next is phase 3, when Suryansh starts it.
+**Phase 2 (Engine and real-cards mode on one phone): finished and live.** Next is phase 3, when Suryansh starts it.
 
 ## Works
 - Google sign-in for IITR accounts only, profile, five themes, English language file, privacy page
@@ -16,7 +16,8 @@
 
 ## Known problems
 - `npm audit` reports warnings in development tools, inside the Cloudflare test runner. That runner has been renamed to `@cloudflare/vitest-plugin`, so moving to it should clear them
-- Not yet tried on real phones
+- For a minute or so after a deploy, some visitors can get a blank page until they reload
+- Not yet tried on real phones, and no signed-in game has been played on the live site yet
 
 ## Commands
 - Run: `npm run dev`

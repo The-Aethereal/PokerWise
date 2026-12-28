@@ -63,6 +63,9 @@ test("the live site's headers and addresses behave", async ({ page }) => {
   const home = await page.goto("/");
   expect(home!.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
   expect(await page.evaluate(async () => (await fetch("/api/nothing")).status)).toBe(404);
+  // While a deploy spreads, a missing file is answered with the home page. A browser must never keep that.
+  const kept = await page.evaluate(async () => (await fetch("/assets/from-another-version.js")).headers.get("cache-control"));
+  expect(kept).toBe("public, max-age=0, must-revalidate");
   await signInAs(page, 6);
   await page.goto("/no-such-page");
   await expect(page.getByRole("heading", { name: "There’s nothing at this address" })).toBeVisible();
