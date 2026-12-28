@@ -1,0 +1,12 @@
+node_modules/
+dist/
+dist-test/
+.wrangler/
+.dev.vars*
+!.dev.vars.example
+.env*
+test-results/
+playwright-report/
+screenshots/
+*:Zone.Identifier
+worker-configuration.d.ts

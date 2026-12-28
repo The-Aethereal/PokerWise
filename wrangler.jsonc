@@ -1,0 +1,23 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "pokerwise",
+  "main": "src/server/index.ts",
+  // The newest date the test runtime supports.
+  "compatibility_date": "2026-08-15",
+  "workers_dev": true,
+  // Per-version preview addresses would not be registered with Google, so sign-in would fail there.
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  // Fake players for local tests. Only the test commands in package.json turn this on.
+  // Minifying is what removes the switched-off code, so keep it on.
+  "minify": true,
+  "define": { "__TEST_LOGIN__": "false" },
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application",
+    // Everything else is a static file, which is free and does not start the Worker.
+    "run_worker_first": ["/api/*", "/auth/*"]
+  },
+  // The first deploy creates the database and writes its id here. The id is not a secret.
+  "d1_databases": [{ "binding": "DB", "database_name": "pokerwise", "migrations_dir": "migrations" }]
+}

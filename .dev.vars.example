@@ -1,0 +1,5 @@
+# Copy to .dev.vars for local Google sign-in. Never commit the copy.
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+# Comma-separated. Must be IITR addresses, since nobody else can sign in.
+ADMIN_EMAILS=

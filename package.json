@@ -1,0 +1,41 @@
+{
+  "name": "pokerwise",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "dependencies": {
+    "@fontsource-variable/instrument-sans": "^6.0.0",
+    "@fontsource/young-serif": "^6.0.1",
+    "hono": "^5.0.6",
+    "jose": "^6.3.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "wouter": "^3.13.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@babel/parser": "^7.29.21",
+    "@cloudflare/vitest-pool-workers": "^0.23.0",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.177.0"
+  },
+  "scripts": {
+    "dev": "npm run build && npm run db:local && (vite build --watch & npm run worker:test)",
+    "db:local": "wrangler d1 migrations apply DB --local",
+    "types": "wrangler types --include-env=false",
+    "typecheck": "npm run types && tsc",
+    "build": "vite build",
+    "test": "vitest run",
+    "test:browser": "playwright test",
+    "deploy": "bash scripts/deploy.sh",
+    "worker:test": "wrangler dev --define __TEST_LOGIN__:true"
+  }
+}
