@@ -1,0 +1,203 @@
+import { useState, type FormEvent } from "react";
+import type { Me } from "../../shared/api";
+import { NICKNAME_MAX, REPOSITORY_URL, THEMES, type Theme } from "../../shared/config";
+import { cleanNickname } from "../../shared/nickname";
+import { saveMe, signOut } from "../api";
+import { LockIcon } from "../art/icons";
+import { Seat } from "../art/Seat";
+import { LANGUAGES, setLanguage, useText, type TextKey } from "../i18n";
+import { applyTheme } from "../theme";
+
+interface Props {
+  me: Me;
+  onChange: (me: Me | null) => void;
+}
+
+export function You({ me, onChange }: Props) {
+  const t = useText();
+  const [draft, setDraft] = useState(me.nickname ?? "");
+  const cleaned = cleanNickname(draft);
+  return (
+    <>
+      <h1>{t("you.title")}</h1>
+      <div className="you">
+        <div className="you-main">
+          <section className="table-panel seat-panel" aria-label={t("you.seat")}>
+            <Seat player={{ realName: me.realName, nickname: cleaned.ok ? cleaned.value : me.nickname }} />
+            {me.isAdmin && <span className="tag">{t("you.admin")}</span>}
+          </section>
+          <Nickname me={me} draft={draft} setDraft={setDraft} onChange={onChange} />
+          <dl className="facts">
+            <dt>
+              {t("you.realName")} <LockIcon />
+            </dt>
+            <dd>{me.realName}</dd>
+            <dd className="help">{t("you.realNameHelp")}</dd>
+            <dt>
+              {t("you.email")} <LockIcon />
+            </dt>
+            <dd>{me.email}</dd>
+            <dd className="help">{t("you.emailHelp")}</dd>
+          </dl>
+        </div>
+        <div className="you-side">
+          <Appearance me={me} onChange={onChange} />
+          <About onSignedOut={() => onChange(null)} />
+        </div>
+      </div>
+    </>
+  );
+}
+
+function Nickname({ me, draft, setDraft, onChange }: Props & { draft: string; setDraft: (text: string) => void }) {
+  const t = useText();
+  const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
+  const [problem, setProblem] = useState<TextKey | null>(null);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (state === "saving") return;
+    const cleaned = cleanNickname(draft);
+    if (!cleaned.ok) {
+      setProblem(cleaned.problem === "too_long" ? "you.nicknameTooLong" : "you.nicknameBadCharacters");
+      return;
+    }
+    setProblem(null);
+    setState("saving");
+    try {
+      const { user } = await saveMe({ nickname: draft });
+      setDraft(user?.nickname ?? "");
+      onChange(user);
+      setState("saved");
+    } catch {
+      setProblem("error.saveFailed");
+      setState("idle");
+    }
+  }
+
+  return (
+    <form className="nickname" onSubmit={submit} noValidate>
+      <label htmlFor="nickname">{t("you.nickname")}</label>
+      <div className="field-row">
+        <input
+          id="nickname"
+          value={draft}
+          autoComplete="off"
+          aria-describedby="nickname-help nickname-status"
+          aria-invalid={problem !== null}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            setProblem(null);
+            setState("idle");
+          }}
+        />
+        <button className="button" type="submit" aria-disabled={state === "saving" || cleanedEquals(draft, me.nickname)}>
+          {state === "saving" ? t("you.saving") : t("you.save")}
+        </button>
+      </div>
+      <p className="help" id="nickname-help">
+        {t("you.nicknameHelp", { max: NICKNAME_MAX })}
+      </p>
+      <p className={problem ? "status problem" : "status"} id="nickname-status" role="status">
+        {problem ? t(problem, { max: NICKNAME_MAX }) : state === "saved" ? t("you.saved") : null}
+      </p>
+    </form>
+  );
+}
+
+function cleanedEquals(draft: string, saved: string | null): boolean {
+  const cleaned = cleanNickname(draft);
+  return cleaned.ok && cleaned.value === saved;
+}
+
+function Appearance({ me, onChange }: Props) {
+  const t = useText();
+  const [failed, setFailed] = useState(false);
+
+  async function save(changes: { theme: Theme } | { language: string }) {
+    setFailed(false);
+    const next = { ...me, ...changes };
+    const show = async (who: Me) => {
+      applyTheme(who.theme);
+      await setLanguage(who.language);
+      onChange(who);
+    };
+    try {
+      await show(next); // at once, then saved in the background
+      await saveMe(changes);
+    } catch {
+      setFailed(true);
+      await show(me);
+    }
+  }
+
+  return (
+    <section className="appearance">
+      <fieldset>
+        <legend>{t("you.theme")}</legend>
+        <div className="themes">
+          {THEMES.map((theme) => (
+            <label key={theme} className="theme" data-theme={theme}>
+              <input type="radio" name="theme" checked={me.theme === theme} onChange={() => save({ theme })} />
+              <svg viewBox="0 0 84 48" aria-hidden="true">
+                <rect className="rail" x="4" y="5" width="76" height="38" rx="19" />
+                <rect className="felt" x="8" y="9" width="68" height="30" rx="15" />
+                <circle className="swatch-accent" cx="33" cy="24" r="7" />
+                <circle className="swatch-text" cx="51" cy="24" r="7" />
+              </svg>
+              <span>{t(`theme.${theme}`)}</span>
+            </label>
+          ))}
+        </div>
+        <p className="help">{t("you.themeHelp")}</p>
+      </fieldset>
+      <label htmlFor="language">{t("you.language")}</label>
+      <select id="language" value={me.language} onChange={(e) => save({ language: e.target.value })}>
+        {LANGUAGES.map(({ code, name }) => (
+          <option key={code} value={code} lang={code}>
+            {name}
+          </option>
+        ))}
+      </select>
+      <p className="help">{t("you.languageHelp")}</p>
+      <p className="status problem" role="status">
+        {failed ? t("error.saveFailed") : null}
+      </p>
+    </section>
+  );
+}
+
+function About({ onSignedOut }: { onSignedOut: () => void }) {
+  const t = useText();
+  const [failed, setFailed] = useState(false);
+
+  async function leave() {
+    setFailed(false);
+    try {
+      await signOut();
+      onSignedOut();
+    } catch {
+      setFailed(true);
+    }
+  }
+
+  return (
+    <section className="about">
+      <h2>{t("you.about")}</h2>
+      <p>
+        <a href={REPOSITORY_URL}>{t("you.source")}</a>
+      </p>
+      {__COMMIT__ && (
+        <p className="help">
+          <a href={`${REPOSITORY_URL}/commit/${__COMMIT__}`}>{t("you.version", { commit: __COMMIT__.slice(0, 7) })}</a>
+        </p>
+      )}
+      <button className="button quiet" type="button" onClick={leave}>
+        {t("you.signOut")}
+      </button>
+      <p className="status problem" role="status">
+        {failed ? t("error.signOutFailed") : null}
+      </p>
+    </section>
+  );
+}

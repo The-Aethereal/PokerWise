@@ -1,0 +1,35 @@
+/* Every colour in the interface is defined here. A theme sets five values and the rest follow. */
+[data-theme="emerald"] { --bg: #0e1512; --felt: #14573f; --accent: #d9b45b; --text: #f1eee3; --on-accent: #1a1405; }
+[data-theme="velvet"]  { --bg: #1a0e12; --felt: #6b1d2e; --accent: #e3b778; --text: #f7e9e4; --on-accent: #2a1408; }
+[data-theme="ocean"]   { --bg: #0b1524; --felt: #154a73; --accent: #4fd1c5; --text: #e8f1f8; --on-accent: #06231f; }
+[data-theme="ember"]   { --bg: #16181d; --felt: #2f3640; --accent: #ff8a5b; --text: #f0f1f3; --on-accent: #2b1206; }
+[data-theme="neon"]    { --bg: #0f0b1e; --felt: #2e1f5e; --accent: #ff4fa3; --text: #f1ecff; --on-accent: #2a0518; }
+
+[data-theme] {
+  color-scheme: dark;
+  --raised: color-mix(in oklab, var(--text) 7%, var(--bg));
+  --line: color-mix(in oklab, var(--text) 16%, var(--bg));
+  --control-line: color-mix(in oklab, var(--text) 55%, var(--bg));
+  --muted: color-mix(in oklab, var(--text) 74%, var(--bg));
+  --muted-on-felt: color-mix(in oklab, var(--text) 86%, var(--felt));
+  --felt-light: color-mix(in oklab, white 7%, var(--felt));
+  --felt-dark: color-mix(in oklab, black 26%, var(--felt));
+  --felt-line: color-mix(in oklab, var(--accent) 38%, var(--felt));
+  --rail: color-mix(in oklab, var(--accent) 16%, var(--bg));
+  --rail-edge: color-mix(in oklab, black 45%, var(--bg));
+  --accent-hover: color-mix(in oklab, white 18%, var(--accent));
+  --problem: #ffab9c;
+  --shadow: rgb(0 0 0 / 0.35);
+  --card-face: #fcfaf4;
+  --card-red: #b81d2c;
+  --card-black: #1c1b22;
+  --google-face: #ffffff;
+  --google-text: #1f1f1f;
+}
+
+:root {
+  --display: "Young Serif", "Iowan Old Style", Georgia, serif;
+  --body: "Instrument Sans Variable", system-ui, sans-serif;
+  --tap: 48px;
+  --gap: 16px;
+}
