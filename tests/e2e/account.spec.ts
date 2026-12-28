@@ -11,7 +11,7 @@ test("a player sets a nickname and theme, and both survive a fresh browser", asy
   await page.goto("/");
   await page.screenshot({ path: "screenshots/phone-welcome.png", fullPage: true });
   await signInAs(page, 6);
-  await page.getByRole("link", { name: "Set up your seat" }).click();
+  await page.getByRole("link", { name: "Change your nickname or theme" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "You" })).toBeVisible();
 
   const nickname = page.getByLabel("Nickname", { exact: true });
