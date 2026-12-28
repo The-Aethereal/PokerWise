@@ -18,3 +18,18 @@ Choices made where the brief was silent, newest phase last.
 - **The brand name and Google's logo colours** are the only interface items outside the language and token files.
 - **Licence:** MIT.
 - **The privacy page must match the code.** Update it whenever what is stored, shown or logged changes, starting with games and the ledger. Cloudflare's per-request logs are off, so its statement about logs stays true.
+
+## Phase 2
+
+- **The one-phone game already runs on the server**, in one Durable Object per game, rather than only in the phone. The brief says the server decides everything, a dead battery then loses nothing, and phase 4 builds on the same object.
+- **The engine never knows the cards.** Whoever knows the winners sends them: a person now, the hand evaluator in phase 5.
+- **Several short all-ins can reopen betting together** once they add up to a full raise, as in tournament rules. One short all-in never does.
+- **An opening all-in below the big blind** does not lower the minimum: the next raise is that bet plus a big blind.
+- **Antes are posted before blinds** and do not count towards the bet to call.
+- **Anyone who misses a hand posts a big blind to come back**, the same as someone joining late. Otherwise sitting out would be a way to skip the blinds.
+- **Pots are awarded main pot first.** The winner is already selected for later pots they can win, because the best hand there is the same. A pot only one player can win goes to them without a question.
+- **Undo** covers the current hand and the one just finished; once a hand ends, only that hand. Someone who joined stays at the table whatever is undone. Ending a game cannot be undone, so it shows the final stacks first.
+- **One waiting rebuy per player during a hand**, so the limit per rebuy holds.
+- **Any seated player can take the game over on their own phone**, and it is logged. Without this a dead phone would lock everyone in an unfinished game until phase 4 brings host changes.
+- **Only people in a game can open it** for now. Spectators come in phase 4.
+- **Any signed-in player can be picked for a game**, unless they are seated at another.

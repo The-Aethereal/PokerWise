@@ -1,21 +1,22 @@
 # Progress
 
-**Phase 1 (Foundation): finished and live.** Next is phase 2, when Suryansh starts it.
+**Phase 2 (Engine and real-cards mode on one phone): finished, not deployed yet.** The live site still shows phase 1. Next is phase 3, when Suryansh starts it.
 
 ## Works
-- Google sign-in for IITR accounts, with a friendly refusal for everyone else
-- Profile: fixed real name, optional nickname, theme and language, saved to the account
-- App shell with Play, Ledger and You, at 360 px and 1440 px
-- A public privacy page at `/privacy`, which Google needs before the app can be published
-- Five themes, English language file, installable from the browser
+- Google sign-in for IITR accounts only, profile, five themes, English language file, privacy page
+- Betting engine: blinds, antes, raises, all-ins, side pots, odd chips, rebuys, sitting out, joining late
+- The questions that choose a mode. Only "Real cards, one phone" can be played so far; the others say they are coming
+- One-phone game: pick and order players, enter every action, award or chop each pot, undo up to 10 steps, change blinds, add players, game log, final result
+- Games are saved on the server after every tap. Any seated player can move the game to their own phone
 
-## Checked on the live site
-- An IITR account signs in, and its `hd` claim passes the check in the brief. A Gmail account is refused and nothing is stored for it.
-- All five themes load at 360 px and 1440 px.
+## Unfinished
+- Results are stored but not yet in a ledger (phase 3)
+- Other players see the table as it was when they last looked; live updates come in phase 4
+- Leaving for good mid-game, kicking and other votes (phase 4). Until then, "Sit out" keeps the player's chips frozen until the end
 
 ## Known problems
-- `npm audit` reports warnings in development tools (`sharp` and `undici`, inside the Cloudflare test runner).
-- Not yet tried on real phones.
+- `npm audit` reports warnings in development tools, inside the Cloudflare test runner. That runner has been renamed to `@cloudflare/vitest-plugin`, so moving to it should clear them
+- Not yet tried on real phones
 
 ## Commands
 - Run: `npm run dev`
