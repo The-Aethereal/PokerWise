@@ -1,10 +1,11 @@
 # Progress
 
-**Phase 3 (Ledger): finished and live.** The first admin still has to set `ADMIN_ID` and start a semester (README, step 5). Next is phase 4, when Suryansh starts it.
+**Phase 4 (Live tables): finished.** Phase 5 is next. Suryansh asked on 29 December 2026 for all remaining phases to be built without stopping in between.
 
 ## Works
 - Google sign-in for IITR accounts only, profile, five themes, English language file, privacy page
 - Betting engine and the one-phone game with real cards, saved after every tap
+- Real cards with everyone on their own phone: join by link, code or QR, live updates, reconnecting, votes, nudges, host change, pause, spectators and chat
 - Ledger: semesters, balances, who owes whom in two views, the games behind every number, My games, CSV
 - Ledger-only games, typed in by one of the players. The form is kept on the device until saved
 - Objections, corrections that everyone affected agrees to, and a public list of every entry
@@ -13,8 +14,7 @@
 - Result image to share, download or copy
 
 ## Unfinished
-- Other players see a running table as it was when they last looked; live updates come in phase 4
-- Leaving for good mid-game, kicking and other votes (phase 4)
+- Online and table-screen modes, where the app deals the cards (phase 5)
 - Awards, hand replays and the final version of the shared image (phase 6)
 
 ## Known problems

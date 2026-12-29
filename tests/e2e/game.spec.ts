@@ -203,13 +203,11 @@ test("a nine-player table is readable at both sizes in every theme", async ({ pa
   await other.screenshot({ path: "screenshots/phone-velvet-watching.png", fullPage: true });
   await other.getByRole("button", { name: "Run it from this phone" }).click();
   await expect(other.getByRole("button", { name: "Start hand 2" })).toBeVisible();
-  await page.getByRole("button", { name: "Start hand 2" }).click();
-  await expect(page.getByText("Another phone is running this game now.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Test Nisha’s phone runs this game" })).toBeVisible(); // at once, without a refresh
 
   await other.getByRole("button", { name: "Game menu" }).click();
   await other.getByRole("button", { name: "End the game" }).click();
   await tap(other, "End the game for everyone");
-  await page.reload();
   await expect(page.getByRole("heading", { name: "Final result" })).toBeVisible();
   await look(page, "results");
 });

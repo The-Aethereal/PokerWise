@@ -31,7 +31,7 @@ Choices made where the brief was silent, newest phase last.
 - **Undo** covers the current hand and the one just finished; once a hand ends, only that hand. Someone who joined stays at the table whatever is undone. Ending a game cannot be undone, so it shows the final stacks first.
 - **One waiting rebuy per player during a hand**, so the limit per rebuy holds.
 - **Any seated player can take the game over on their own phone**, and it is logged. Without this a dead phone would lock everyone in an unfinished game until phase 4 brings host changes.
-- **Only people in a game can open it** for now. Spectators come in phase 4.
+- **Any signed-in student with a table's link or code can watch it** (since phase 4). There is no list of running games.
 - **Any signed-in player can be picked for a game**, unless they are seated at another.
 - **Files are rechecked on every visit** instead of being kept for a year. While a deploy spreads, a missing file is answered with the home page, and a browser that kept that answer would stay broken.
 
@@ -51,3 +51,19 @@ Choices made where the brief was silent, newest phase last.
 - **An altered ledger shows a warning and no figures.** One that was rebuilt consistently is still shown, under its warning, because the browser cannot tell which version is right.
 - **A finished table stays unfinished until its ledger entry exists**, and is tried again whenever someone from it opens PokerWise.
 - **Each player can add 30 entries and proposals a day.** Entries are permanent, so nobody may flood the ledger. Finished tables do not count.
+
+## Phase 4
+
+- **Moves travel as ordinary requests and everything else is pushed over a live connection.** Each move carries an id and the moment of the hand it was meant for, so a lost answer can be sent again safely. A rebuy or a chat message does not make someone else's tap out of date.
+- **A phone says hello every 8 seconds.** After 20 seconds of silence it counts as disconnected, because a lost signal often cannot say goodbye. Cloudflare answers these without waking the table.
+- **"Away" is separate from sitting out.** An away player checks when that is free and otherwise folds. They come back with a button rather than automatically, because returning costs a big blind.
+- **A missing player does not hold up the showdown.** The same vote skips their answer. If nobody left in the hand can answer, the host does.
+- **An all-in player who goes away can still win.**
+- **Voters are fixed when a vote starts.** One vote runs at a time, and starting one counts as a yes.
+- **Leaving before the first hand needs no vote** and gives the seat back.
+- **The next dealer or the host can start a hand.**
+- **The automatic host change applies only with own phones.** With one phone, a locked screen would otherwise hand the game to whoever happened to be watching.
+- **Join codes** have six characters without 0, O, 1 and I, and stop working when the game ends.
+- **Chat is kept to the last 50 messages** and deleted when the game ends. Watchers can read it but not write.
+- **A game without a single hand is not recorded** in the ledger.
+- **QR codes are drawn by `uqr`**, a small library without dependencies.

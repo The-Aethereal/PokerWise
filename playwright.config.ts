@@ -6,7 +6,7 @@ const server = (port: number) => ({
   timeout: 60_000,
   reuseExistingServer: false,
 });
-const at = (port: number) => ({ baseURL: `http://localhost:${port}`, browserName: "chromium" as const, actionTimeout: 8_000 });
+const at = (port: number) => ({ baseURL: `http://localhost:${port}`, browserName: "chromium" as const, actionTimeout: 8_000, screenshot: "only-on-failure" as const });
 
 export default defineConfig({
   testDir: "tests/e2e",
