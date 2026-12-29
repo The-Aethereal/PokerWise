@@ -1,4 +1,5 @@
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { THEMES } from "../../src/shared/config";
 
 export const SIZES = { phone: { width: 360, height: 740 }, laptop: { width: 1440, height: 900 } } as const;
 
@@ -66,4 +67,28 @@ export async function problems(page: Page): Promise<string[]> {
     });
     return found;
   });
+}
+
+/** Games need an open semester. Test player 1 is the admin; a refusal means one is open already. */
+export async function openSemester(page: Page): Promise<void> {
+  await signInAs(page, 1);
+  await page.evaluate(() => fetch("/api/ledger", { method: "POST", body: JSON.stringify({ type: "startSemester", name: "Test term" }) }));
+}
+
+let shot = 0;
+/** Checks and photographs the screen at both sizes in every theme. */
+export async function look(page: Page, name: string) {
+  shot++;
+  await page.locator("h1").first().waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  for (const [size, viewport] of Object.entries(SIZES)) {
+    await page.setViewportSize(viewport);
+    for (const theme of THEMES) {
+      await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+      await page.evaluate(() => Promise.allSettled(document.getAnimations().map((a) => a.finished)));
+      expect(await problems(page), `${name}, ${theme}, ${size}`).toEqual([]);
+      if (theme === "velvet" || theme === THEMES[shot % THEMES.length]) await page.screenshot({ path: `screenshots/${size}-${theme}-${name}.png`, fullPage: true });
+    }
+  }
+  await page.setViewportSize(SIZES.phone);
 }

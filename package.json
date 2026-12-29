@@ -36,6 +36,6 @@
     "test": "vitest run",
     "test:browser": "playwright test",
     "deploy": "bash scripts/deploy.sh",
-    "worker:test": "wrangler dev --define __TEST_LOGIN__:true"
+    "worker:test": "wrangler dev --define __TEST_LOGIN__:true --var ADMIN_ID:test-player-1"
   }
 }

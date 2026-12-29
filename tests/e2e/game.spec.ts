@@ -1,12 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
-import { THEMES } from "../../src/shared/config";
-import { problems, SIZES, signInAs } from "./helpers";
+import { look, openSemester, SIZES, signInAs } from "./helpers";
 
 // Whole games take many taps, so they get longer than the usual limit.
 test.describe.configure({ timeout: 60_000 });
 
 /** Signs each player in once, so they can be picked. The first one ends up holding the phone. */
 async function gather(page: Page, players: number[]) {
+  await openSemester(page);
   for (const n of [...players].reverse()) await signInAs(page, n);
 }
 
@@ -129,24 +129,6 @@ test("six players, one phone: rebuys, a three-way all-in and a chopped side pot"
   await expect(page.getByRole("link", { name: "Start a game" })).toBeVisible();
   expect(errors).toEqual([]);
 });
-
-let shot = 0;
-/** Checks and photographs the screen at both sizes in every theme. */
-async function look(page: Page, name: string) {
-  shot++;
-  await page.locator("h1").first().waitFor();
-  await page.evaluate(() => document.fonts.ready);
-  for (const [size, viewport] of Object.entries(SIZES)) {
-    await page.setViewportSize(viewport);
-    for (const theme of THEMES) {
-      await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
-      await page.evaluate(() => Promise.allSettled(document.getAnimations().map((a) => a.finished)));
-      expect(await problems(page), `${name}, ${theme}, ${size}`).toEqual([]);
-      if (theme === "velvet" || theme === THEMES[shot % THEMES.length]) await page.screenshot({ path: `screenshots/${size}-${theme}-${name}.png`, fullPage: true });
-    }
-  }
-  await page.setViewportSize(SIZES.phone);
-}
 
 test("the questions and setup are readable at both sizes in every theme", async ({ page }) => {
   await page.setViewportSize(SIZES.phone);
