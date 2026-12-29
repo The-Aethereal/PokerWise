@@ -27,6 +27,8 @@ export type EntryBody =
       startedAt: number;
       place: string | null;
       hands: number | null;
+      /** Final stacks are prizes. Left out for ordinary games. */
+      tournament?: true;
       host: Person;
       players: Row[];
     }

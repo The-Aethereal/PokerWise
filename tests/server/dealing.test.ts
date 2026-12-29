@@ -69,10 +69,10 @@ class Device {
   }
   /** The same check the browser runs. */
   check() {
-    const { fair, board, shown, mine } = this.game.cards!;
+    const { fair, board, shown, mine, board2, rabbit } = this.game.cards!;
     const promised = this.#promised.get(fair.handId);
     const part = this.who && promised && fair.commits[this.who] ? { player: this.who, value: this.#numbers.get(fair.handId)!, promised } : null;
-    return checkHand(fair, part, { mine: this.who && mine ? { player: this.who, cards: mine } : null, board, shown });
+    return checkHand(fair, part, { mine: this.who && mine ? { player: this.who, cards: mine } : null, board, shown, board2, rabbit });
   }
 }
 
@@ -111,8 +111,8 @@ const hurry = async () => {
   await runDurableObjectAlarm(table());
 };
 
-async function open(letters: string, mode: TableMode = "online") {
-  ({ id } = (await call(letters[0]!, "/games", { mode, players: [letters[0]], firstDealer: letters[0], buyIn: 500, blinds: { smallBlind: 10, bigBlind: 20, ante: 0 }, place: "" })).game);
+async function open(letters: string, mode: TableMode = "online", extra: object = {}) {
+  ({ id } = (await call(letters[0]!, "/games", { mode, players: [letters[0]], firstDealer: letters[0], buyIn: 500, blinds: { smallBlind: 10, bigBlind: 20, ante: 0 }, place: "", tournament: null, straddles: false, twice: false, ...extra })).game);
   for (const [i, who] of [...letters].entries()) {
     phones.set(who, new Device(who));
     await phone(who).open();
@@ -252,13 +252,139 @@ describe("showdown", () => {
     expect((await send("C", { type: "show", cards: own })).error).toBe("not_now"); // not during the hand
     await ok("A", { type: "fold", player: "A" });
     await ok("B", { type: "fold", player: "B" });
-    expect(await secret()).toBeUndefined();
+    expect(Object.keys((await secret())!.dealt!.holes)).toEqual([]); // only the board that never came is kept, for a rabbit hunt
     for (const cards of [theirs, [own[1]!, own[0]!], [{ ...own[0]!, card: own[0]!.card === "As" ? "Ad" : "As" }, own[1]!]]) {
       expect((await send("C", { type: "show", cards })).error).toBe("bad_cards");
     }
     const after = await ok("C", { type: "show", cards: own });
     expect(after.cards!.shown.C).toEqual(own);
     expect((await send("C", { type: "show", cards: own })).error).toBe("not_now");
+  });
+});
+
+describe("extras", () => {
+  const agree = async (who: string) => ok(who, { type: "answer", offer: (await now()).offer!.id, yes: true });
+
+  it("runs the board twice when both agree, and every card still proves its place", async () => {
+    await open("AB", "online", { twice: true });
+    await deal();
+    await ok("A", { type: "raise", player: "A", to: 500 });
+    const asked = await ok("B", { type: "call", player: "B" });
+    expect(asked.offer).toMatchObject({ kind: "twice", asked: ["A", "B"], yes: [] });
+    await hurry(); // the board waits for the answer
+    expect((await now()).cards!.board).toHaveLength(0);
+    await agree("A");
+    await agree("B");
+    for (let i = 0; i < 8 && (await now()).state.phase === "showdown"; i++) await hurry();
+    const { cards, state } = await now();
+    expect([cards!.board.length, cards!.board2.length, state.phase]).toEqual([5, 5, "between"]);
+    expect(state.hand!.pots.map((p) => [p.amount, p.board])).toEqual([[500, 1], [500, 2]]);
+    await until(() => phone("A").game.cards?.board2.length === 5);
+    expect(await phone("A").check()).toEqual({ ok: true, cards: 14, took: true });
+  });
+
+  it("runs it once when someone says no", async () => {
+    await open("AB", "online", { twice: true });
+    await deal();
+    await ok("A", { type: "raise", player: "A", to: 500 });
+    await ok("B", { type: "call", player: "B" });
+    await ok("B", { type: "answer", offer: (await now()).offer!.id, yes: false });
+    for (let i = 0; i < 4; i++) await hurry();
+    const { cards, state } = await now();
+    expect([cards!.board.length, cards!.board2.length, state.phase]).toEqual([5, 0, "between"]);
+  });
+
+  it("turns over the cards that would have come, with proof, for players of that hand only", async () => {
+    await open("ABC");
+    const watcher = new Device("W");
+    phones.set("W", watcher);
+    await watcher.open();
+    await deal();
+    await ok("A", { type: "fold", player: "A" });
+    const early = await ok("B", { type: "fold", player: "B" });
+    expect(early.mayRabbit).toBe(true);
+    expect(Object.keys((await secret())!.dealt!.holes)).toEqual([]); // nobody's own cards are kept
+    expect((await send("W", { type: "rabbit" })).error).toBe("not_seated");
+    const after = await ok("A", { type: "rabbit" });
+    expect([after.cards!.rabbit.length, after.mayRabbit, await secret()]).toEqual([5, false, undefined]);
+    await until(() => phone("B").game.cards?.rabbit.length === 5);
+    expect(await phone("B").check()).toMatchObject({ ok: true, took: true });
+  });
+
+  it("needs a yes from everyone for a bomb pot, and starts it at the flop", async () => {
+    await open("ABC");
+    await ok("A", { type: "bomb", amount: 40 });
+    expect((await send("B", { type: "bounty", amount: 40 })).error).toBe("offer_open");
+    await agree("B");
+    expect((await now()).state.extras.bomb).toBe(0);
+    await agree("C");
+    expect((await now()).state.extras.bomb).toBe(40);
+    await deal();
+    const { state, cards } = await now();
+    expect([state.hand!.street, state.seats.map((s) => s.stack), cards!.board.length]).toEqual(["flop", [460, 460, 460], 3]);
+  });
+
+  it("collects the seven-two bounty by itself when the winner shows it", async () => {
+    await open("AB");
+    await ok("A", { type: "bounty", amount: 40 });
+    await agree("B");
+    await deal();
+    // Real decks rarely give seven-two, so put it where the shown cards are read.
+    const shown = (cards: string[]) =>
+      inside((ctx) => {
+        const saved = ctx.storage.kv.get<{ cards: { shown: Record<string, { card: string }[]> } }>("game")!;
+        saved.cards.shown.B = cards.map((card) => ({ card }));
+        ctx.storage.kv.put("game", saved);
+      });
+    await ok("A", { type: "fold", player: "A" });
+    await shown(["7h", "2c"]);
+    const before = (await now()).state.seats.map((s) => s.stack);
+    await runInDurableObject(table(), (t: unknown, ctx: DurableObjectState) => {
+      const saved = ctx.storage.kv.get<object>("game")!;
+      (t as { payBounty: (s: object, e: object[]) => void }).payBounty(saved, []);
+      ctx.storage.kv.put("game", saved);
+    });
+    expect((await now()).state.seats.map((s) => s.stack)).toEqual([before[0]! - 40, before[1]! + 40]);
+  });
+
+  it("throws reach everyone, but not too many", async () => {
+    await open("AB");
+    let refused = 0;
+    for (let i = 0; i < 6; i++) if ((await send("A", { type: "throw", at: "B", what: "tomato" })).error === "too_fast") refused++;
+    expect(refused).toBe(2);
+    await until(() => phone("B").received.filter((m) => m.includes('"throw"')).length === 4);
+    expect((await call("A", `/games/${id}/log`)).entries.flatMap((e) => e.events.map((x) => x.type))).not.toContain("throw");
+  });
+
+  it("plays a tournament to the end, raising the blinds by the clock", async () => {
+    await open("ABC", "online", { tournament: { minutes: 10, rebuys: false } });
+    await deal();
+    expect((await now()).clock).toMatchObject({ level: 1, minutes: 10 });
+    expect((await send("A", { type: "blinds", blinds: { smallBlind: 1, bigBlind: 2, ante: 0 } })).error).toBe("not_now");
+    await ok("A", { type: "fold", player: "A" });
+    await ok("B", { type: "fold", player: "B" });
+    await inside((ctx) => {
+      const saved = ctx.storage.kv.get<{ clock: { since: number } }>("game")!;
+      saved.clock.since -= 21 * 60_000;
+      ctx.storage.kv.put("game", saved);
+    });
+    await deal();
+    expect([(await now()).clock!.level, (await now()).state.blinds.bigBlind]).toEqual([3, 40]);
+    for (let step = 0; step < 200; step++) {
+      const { state } = await now();
+      if (state.phase === "betting") {
+        const o = options(state)!;
+        await runInDurableObject(table(), (t: unknown) => (t as { recent: Map<string, unknown> }).recent.clear());
+        await ok(o.player, o.raise ? { type: "raise", player: o.player, to: o.raise.max } : o.canCheck ? { type: "check", player: o.player } : { type: "call", player: o.player });
+      } else if (state.phase === "showdown") await hurry();
+      else if (state.seats.filter((s) => s.stack > 0).length === 1) break;
+      else await deal();
+    }
+    await ok("A", { type: "end" });
+    const row = await env.DB.prepare("SELECT body FROM ledger_entries WHERE ref = ?").bind(id).first<{ body: string }>();
+    const entry = JSON.parse(row!.body) as { tournament: boolean; players: { stack: number; boughtIn: number }[] };
+    expect(entry.tournament).toBe(true);
+    expect(entry.players.map((p) => p.stack - p.boughtIn).sort((a, b) => a - b)).toEqual([-500, -500, 1000]);
   });
 });
 

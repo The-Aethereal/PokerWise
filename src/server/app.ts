@@ -2,7 +2,7 @@ import { Hono, type Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { JWTVerifyGetKey } from "jose";
 import { z } from "zod";
-import { THEMES } from "../shared/config";
+import { AVATARS, CARD_BACKS, THEMES } from "../shared/config";
 import { cleanNickname } from "../shared/nickname";
 import type { Me, MeResponse, SignInProblem } from "../shared/api";
 import { CommandBody, NewGameBody } from "../shared/games";
@@ -28,6 +28,8 @@ const PreferencesBody = z.strictObject({
   nickname: z.string().max(500).nullable().optional(),
   theme: z.enum(THEMES).optional(),
   shareStyle: z.boolean().optional(),
+  avatar: z.int().min(0).max(AVATARS - 1).optional(),
+  cardBack: z.int().min(0).max(CARD_BACKS - 1).optional(),
   language: z.string().regex(/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/).optional(),
 });
 

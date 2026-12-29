@@ -76,7 +76,7 @@ describe("Google sign-in", () => {
     for (const c of [session!, start.headers.get("set-cookie")!]) expect(c).toMatch(/^__Host-.*(?=.*HttpOnly)(?=.*Secure)(?=.*SameSite=Lax)/);
 
     const { user } = (await (await me(app, cookie)).json()) as { user: Record<string, unknown> };
-    expect(user).toMatchObject({ realName: "Asha Invented", nickname: null, theme: "velvet", language: "en", shareStyle: false, admin: null });
+    expect(user).toMatchObject({ realName: "Asha Invented", nickname: null, theme: "velvet", language: "en", shareStyle: false, avatar: 0, cardBack: 0, admin: null });
     expect(JSON.stringify(user)).not.toContain("g-1");
   });
 

@@ -2,12 +2,13 @@ import { DurableObject } from "cloudflare:workers";
 import { dealtTo } from "../cards/check";
 import { evaluate } from "../cards/evaluator";
 import type { FairRecord, SeenCard } from "../cards/fair";
-import { contenders, createGame, dealingOrder, nextDealer, showsFirst, type NewGame } from "../engine/engine";
+import { bountyWinners, canRunTwice, contenders, createGame, dealingOrder, nextDealer, showsFirst, type NewGame } from "../engine/engine";
+import { blindsAt } from "../engine/tournament";
 import { record, undo, type Recorded } from "../engine/history";
-import { RuleError, type Command, type Street } from "../engine/types";
+import { RuleError, type Blinds, type Command, type GameState, type Street } from "../engine/types";
 import { CHAT_MAX, dealsCards, WAIT } from "../shared/config";
 import { SealMessage } from "../shared/games";
-import type { ChatMessage, CommandBody, GameProblem, HandRecord, LiveMessage, LogEntry, LogEvent, PlayerName, TableCommand, TableMode, TableView, Vote, VoteKind } from "../shared/games";
+import type { ChatMessage, CommandBody, GameProblem, HandRecord, LiveMessage, LogEntry, LogEvent, Offer, OfferKind, PlayerName, TableCommand, TableMode, TableView, Vote, VoteKind } from "../shared/games";
 import { cleanText } from "../shared/nickname";
 import { tallyHand, type Tallies } from "../stats/tally";
 import { dealCards, isProven, sealDecks, sha256, type Dealt, type Sealed } from "./dealer";
@@ -35,8 +36,23 @@ interface Saved extends Recorded {
   runOutAt: number | null;
   /** The last hands, still open to undo. Older ones are filed in D1. */
   hands: HandLog[];
+  offer: Offer | null;
+  /** Ask about running it twice whenever players are all-in. */
+  asksTwice: boolean;
+  clock: Clock | null;
+  /** Until when the cards that would have come can be asked for. */
+  rabbitUntil: number | null;
   /** How everyone has played, counted from filed hands. */
   tallies: Tallies;
+}
+
+/** A tournament's blinds. Time stands still while the game is paused. */
+interface Clock {
+  minutes: number;
+  start: Blinds;
+  /** Time played before the last pause. */
+  banked: number;
+  since: number | null;
 }
 
 interface Seal {
@@ -57,6 +73,8 @@ interface Seal {
 interface OpenCards {
   fair: FairRecord;
   board: SeenCard[];
+  board2: SeenCard[];
+  rabbit: SeenCard[];
   shown: Record<string, SeenCard[]>;
 }
 
@@ -75,6 +93,8 @@ export interface NewTable extends NewGame {
   mode: TableMode;
   code: string | null;
   names: Record<string, PlayerName>;
+  minutes: number;
+  asksTwice: boolean;
 }
 
 export type CommandResult = { ok: true; view: TableView; removed: string | null } | { ok: false; problem: GameProblem; view: TableView; removed: null };
@@ -83,11 +103,11 @@ const REMEMBERED_IDS = 100;
 const CHAT_KEPT = 50;
 const SOCKETS_PER_PLAYER = 4;
 /** Commands about one moment of a hand. They are refused when that moment has passed. */
-const TIMED = new Set<TableCommand["type"]>(["deal", "fold", "check", "call", "raise", "award", "claim", "undo", "end", "show"]);
+const TIMED = new Set<TableCommand["type"]>(["deal", "fold", "check", "call", "raise", "award", "claim", "undo", "end", "show", "runTwice", "claimBounty"]);
 const HOST_ONLY = new Set<TableCommand["type"]>(["order", "blinds", "undo", "end", "pause"]);
-const OWN_ONLY = new Set<TableCommand["type"]>(["fold", "check", "call", "raise", "rebuy", "sitOut", "sitIn", "back", "leave"]);
+const OWN_ONLY = new Set<TableCommand["type"]>(["fold", "check", "call", "raise", "rebuy", "sitOut", "sitIn", "back", "leave", "straddle"]);
 const BOARD: Record<Street, number> = { preflop: 0, flop: 3, turn: 4, river: 5 };
-const ONE_PHONE = new Set<TableCommand["type"]>(["deal", "fold", "check", "call", "raise", "award", "rebuy", "sitOut", "sitIn", "leave", "blinds", "join", "undo", "end"]);
+const ONE_PHONE = new Set<TableCommand["type"]>(["deal", "fold", "check", "call", "raise", "award", "rebuy", "sitOut", "sitIn", "leave", "blinds", "join", "undo", "end", "straddle", "bomb", "bounty", "claimBounty", "runTwice"]);
 
 class Refusal extends Error {
   constructor(readonly problem: GameProblem) {
@@ -113,7 +133,7 @@ export class Table extends DurableObject<PokerWiseEnv> {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
 
-  start({ mode, code, names, ...game }: NewTable, by: string): { ok: true } | { ok: false; problem: GameProblem } {
+  start({ mode, code, names, minutes, asksTwice, ...game }: NewTable, by: string): { ok: true } | { ok: false; problem: GameProblem } {
     if (this.ctx.storage.kv.get("game")) throw new Error("this table already has a game");
     try {
       const now = Date.now();
@@ -139,6 +159,10 @@ export class Table extends DurableObject<PokerWiseEnv> {
         runOutAt: null,
         hands: [],
         tallies: {},
+        offer: null,
+        asksTwice,
+        clock: game.tournament ? { minutes, start: game.blinds, banked: 0, since: null } : null,
+        rabbitUntil: null,
       };
       this.save(saved, by, [{ type: "start", buyIn: game.buyIn, ...game.blinds }]);
       return { ok: true };
@@ -281,6 +305,14 @@ export class Table extends DurableObject<PokerWiseEnv> {
       this.countVotes(saved, events, true);
       changed = true;
     }
+    if (saved.offer && saved.offer.endsAt <= Date.now()) {
+      this.dropOffer(saved, events);
+      changed = true;
+    }
+    if (saved.rabbitUntil !== null && saved.rabbitUntil <= Date.now()) {
+      this.forgetCards(saved);
+      changed = true;
+    }
     if (saved.seal && saved.seal.until <= Date.now()) {
       this.continueDeal(saved, events, true);
       changed = true;
@@ -326,7 +358,9 @@ export class Table extends DurableObject<PokerWiseEnv> {
     if (OWN_ONLY.has(c.type) && "player" in c) must(c.player === by, "not_your_turn");
     if (c.type === "deal") must(dealsCards(mode) || by === host || by === nextDealer(state), "not_host"); // the app deals for anyone
     if (c.type === "undo" || c.type === "claim") must(!dealsCards(mode), "not_now");
-    if (c.type === "show") must(dealsCards(mode), "not_now");
+    if (c.type === "show" || c.type === "rabbit") must(dealsCards(mode), "not_now");
+    if (c.type === "claimBounty") must(false, "not_now"); // with own phones the table votes on it, and with dealt cards it is automatic
+    if (c.type === "runTwice") must(mode === "real-cards-own-phones" && contenders(state).includes(by), "not_now");
     if (c.type === "leave") must(state.handNumber === 0, "not_now"); // afterwards it takes a vote
     must(c.type !== "award", "not_now"); // the players' answers decide
   }
@@ -381,6 +415,12 @@ export class Table extends DurableObject<PokerWiseEnv> {
         saved.paused = c.on;
         saved.turnSince = now;
         events.push({ type: c.on ? "pause" : "resume" });
+        if (saved.clock) {
+          if (c.on && saved.clock.since !== null) {
+            saved.clock.banked += now - saved.clock.since;
+            saved.clock.since = null;
+          } else if (!c.on && saved.state.handNumber > 0) saved.clock.since = now;
+        }
         if (c.on && saved.seal) {
           saved.seal = null; // someone starts the hand again after the pause
           this.ctx.storage.kv.delete("secret");
@@ -403,21 +443,108 @@ export class Table extends DurableObject<PokerWiseEnv> {
       case "show":
         this.showCards(saved, by, c.cards, events);
         break;
+      case "bomb":
+      case "bounty":
+        if (c.amount === 0 || saved.mode === "real-cards-one-phone") {
+          this.play(saved, c, events); // anyone may call it off; with one phone the group agrees out loud
+          break;
+        }
+        must(saved.state.phase === "between" && !saved.seal && !saved.state.tournament && c.amount <= saved.state.buyIn, "not_now");
+        // A bomb pot concerns everyone dealt in. The bounty stays on, so it concerns the whole table.
+        this.makeOffer(saved, by, c.type, c.amount, c.type === "bomb" ? dealingOrder(saved.state) : saved.state.seats.filter((s) => !s.left).map((s) => s.id), WAIT.vote, events);
+        break;
+      case "runTwice":
+        if (saved.mode === "real-cards-one-phone") {
+          this.play(saved, c, events);
+          break;
+        }
+        must(canRunTwice(saved.state) && Object.keys(saved.claims).length === 0, "not_now");
+        this.makeOffer(saved, by, "twice", 0, saved.state.seats.filter((s) => s.dealtIn && !s.folded).map((s) => s.id), WAIT.vote, events);
+        break;
+      case "answer":
+        this.answerOffer(saved, by, c.offer, c.yes, events);
+        break;
+      case "rabbit": {
+        const { dealt } = this.secret();
+        must(saved.rabbitUntil !== null && dealt && saved.cards?.fair.order.includes(by), "not_now");
+        const cards = saved.cards!;
+        cards.rabbit = dealt!.board.slice(cards.board.length, 5);
+        this.logCards(saved, { type: "rabbit", cards: cards.rabbit.map((x) => x.card) }, events);
+        this.forgetCards(saved);
+        break;
+      }
+      case "throw": {
+        must(isSeated(saved, c.at), "unknown_player");
+        this.slowDown(by, "thrown", 4);
+        for (const socket of this.ctx.getWebSockets()) send(socket, { type: "throw", by, at: c.at, what: c.what });
+        break;
+      }
       case "deal":
-        if (dealsCards(saved.mode)) {
+        if (!dealsCards(saved.mode)) {
+          must(!saved.paused, "paused");
+          this.startHand(saved, events);
+          break;
+        }
+        {
           must(!saved.paused, "paused");
           must(!saved.seal, "not_now");
           this.beginDeal(saved, [], events);
           break;
         }
-        // Real cards: falls through to the rules.
+      case "blinds":
+        must(!saved.clock, "not_now"); // the clock decides
+        this.play(saved, c, events);
+        break;
       default:
-        must(!saved.paused || c.type === "blinds" || c.type === "end" || c.type === "join" || c.type === "sitOut" || c.type === "sitIn" || c.type === "back" || c.type === "rebuy", "paused");
+        must(!saved.paused || c.type === "end" || c.type === "join" || c.type === "sitOut" || c.type === "sitIn" || c.type === "back" || c.type === "rebuy", "paused");
         this.play(saved, c, events);
         if (c.type === "join" && isLive(saved.mode) && !this.isHere(c.player)) saved.gone[c.player] = now;
     }
     this.settleClaims(saved, events);
     return events;
+  }
+
+  /** Tournament blinds go up between hands, by the time played so far. */
+  private startHand(saved: Saved, events: LogEvent[]): void {
+    const { clock, state } = saved;
+    if (clock) {
+      clock.since ??= Date.now();
+      const blinds = blindsAt(clock.start, levelOf(clock));
+      if (blinds.bigBlind !== state.blinds.bigBlind) this.play(saved, { type: "blinds", blinds }, events);
+    }
+    this.play(saved, { type: "deal" }, events);
+  }
+
+  // ---- things everyone affected has to agree to
+
+  private makeOffer(saved: Saved, by: string, kind: OfferKind, amount: number, asked: string[], time: number, events: LogEvent[]): void {
+    must(!saved.offer, "offer_open");
+    must(asked.length >= 2, "need_two_players");
+    saved.offer = { id: saved.version + 1, kind, amount, asked, yes: asked.includes(by) ? [by] : [], endsAt: Date.now() + time };
+    events.push({ type: "offer", kind, amount });
+  }
+
+  private answerOffer(saved: Saved, by: string, id: number, yes: boolean, events: LogEvent[]): void {
+    const { offer } = saved;
+    must(offer?.id === id, "offer_over");
+    must(offer.asked.includes(by), "not_now");
+    if (!yes) return this.dropOffer(saved, events); // one no is enough
+    if (!offer.yes.includes(by)) offer.yes.push(by);
+    if (offer.yes.length < offer.asked.length) return;
+    saved.offer = null;
+    if (offer.kind === "twice") this.play(saved, { type: "runTwice" }, events);
+    else if (offer.kind === "bounty") this.play(saved, { type: "bounty", amount: offer.amount }, events);
+    // Whoever has sat down since was not asked, so then it does not count.
+    else if (dealingOrder(saved.state).every((p) => offer.asked.includes(p))) this.play(saved, { type: "bomb", amount: offer.amount }, events);
+    else events.push({ type: "offerDropped", kind: "bomb" });
+  }
+
+  private dropOffer(saved: Saved, events: LogEvent[]): void {
+    const { kind } = saved.offer!;
+    saved.offer = null;
+    events.push({ type: "offerDropped", kind });
+    // The board was waiting for the answer.
+    if (kind === "twice" && saved.cards && saved.state.phase === "showdown" && !saved.paused) saved.runOutAt = Date.now() + WAIT.runOut;
   }
 
   /** Runs one command through the rules, and notices when the hand has moved on. */
@@ -442,7 +569,8 @@ export class Table extends DurableObject<PokerWiseEnv> {
     saved.turnSince = Date.now();
     saved.claims = {};
     saved.disagreed = false;
-    if (saved.vote?.kind === "absent") saved.vote = null; // they acted, or the hand moved on
+    if (saved.vote?.kind === "absent" || saved.vote?.kind === "bounty") saved.vote = null; // they acted, or the hand moved on
+    if (saved.offer?.kind === "twice") saved.offer = null;
   }
 
   private takeOut(saved: Saved, player: string, events: LogEvent[]): void {
@@ -452,6 +580,7 @@ export class Table extends DurableObject<PokerWiseEnv> {
     else this.play(saved, { type: "end" }, events); // the last one turns off the light
     delete saved.gone[player];
     if (saved.vote?.player === player) saved.vote = null; // nothing left to decide
+    if (saved.offer?.asked.includes(player) && saved.offer.kind !== "twice") this.dropOffer(saved, events);
   }
 
   // ---- dealing, when the app has the cards (brief, section 7)
@@ -511,8 +640,10 @@ export class Table extends DurableObject<PokerWiseEnv> {
     const { fair, dealt } = dealCards(this.secret().sealed!, seal.order, seal.commits, seal.values);
     this.ctx.storage.kv.put("secret", { dealt } satisfies Secret); // the rest of the deck is gone now
     saved.seal = null;
-    saved.cards = { fair, board: [], shown: {} };
-    this.play(saved, { type: "deal" }, events);
+    saved.cards = { fair, board: [], board2: [], rabbit: [], shown: {} };
+    saved.rabbitUntil = null;
+    if (saved.offer) this.dropOffer(saved, events);
+    this.startHand(saved, events);
     return true;
   }
 
@@ -543,21 +674,45 @@ export class Table extends DurableObject<PokerWiseEnv> {
       this.openBoard(saved, dealt, Math.max(cards.board.length, BOARD[state.hand!.street]), events);
       const live = state.seats.filter((s) => s.dealtIn && !s.folded);
       if (state.hand!.cardsToCome > 0 || live.some((s) => s.stack === 0)) for (const { id } of live) this.turnOver(saved, dealt, id, events);
-      if (cards.board.length < 5) saved.runOutAt ??= saved.paused ? null : Date.now() + WAIT.runOut;
-      else if (saved.runOutAt === null) this.awardPots(saved, dealt, events);
+      if (!this.boardsDone(saved)) {
+        if (saved.asksTwice && canRunTwice(state) && cards.board.length === 5 - state.hand!.cardsToCome && !saved.offer && saved.runOutAt === null && live.every((s) => this.isHere(s.id))) {
+          this.makeOffer(saved, "", "twice", 0, live.map((s) => s.id), WAIT.twice, events);
+          return;
+        }
+        if (!saved.offer && !saved.paused) saved.runOutAt ??= Date.now() + WAIT.runOut;
+      } else if (saved.runOutAt === null) this.awardPots(saved, dealt, events);
       return;
     }
-    this.ctx.storage.kv.delete("secret"); // the hand is over: what nobody saw, nobody will
+    // The hand is over: what nobody saw, nobody will. Only after an early end may the board still be asked for.
+    if (cards.board.length < 5 && cards.rabbit.length === 0) {
+      this.ctx.storage.kv.put("secret", { dealt: { holes: {}, board: dealt.board.slice(0, 5) } } satisfies Secret);
+      saved.rabbitUntil ??= Date.now() + WAIT.rabbit;
+    } else this.forgetCards(saved);
+  }
+
+  private forgetCards(saved: Saved): void {
+    saved.rabbitUntil = null;
+    this.ctx.storage.kv.delete("secret");
+  }
+
+  private boardsDone({ state, cards }: Saved): boolean {
+    return cards!.board.length === 5 && (!state.hand!.twice || cards!.board2.length === state.hand!.cardsToCome);
   }
 
   private dealNextStreet(saved: Saved, events: LogEvent[]): void {
     const { dealt } = this.secret();
     saved.runOutAt = null;
     if (!dealt || saved.state.phase !== "showdown") return;
-    const now = saved.cards!.board.length;
-    this.openBoard(saved, dealt, now === 0 ? 3 : now + 1, events);
-    if (saved.cards!.board.length < 5) saved.runOutAt = Date.now() + WAIT.runOut;
-    else this.awardPots(saved, dealt, events);
+    const { board, board2 } = saved.cards!;
+    if (board.length < 5) this.openBoard(saved, dealt, board.length === 0 ? 3 : board.length + 1, events);
+    else {
+      // The second run starts from the cards that lay there when the betting ended.
+      const more = dealt.board.slice(5 + board2.length, 5 + (board2.length === 0 && saved.state.hand!.cardsToCome === 5 ? 3 : board2.length + 1));
+      board2.push(...more);
+      this.logCards(saved, { type: "board2", cards: more.map((c) => c.card) }, events);
+    }
+    if (this.boardsDone(saved)) this.awardPots(saved, dealt, events);
+    else saved.runOutAt = Date.now() + WAIT.runOut;
   }
 
   private openBoard(saved: Saved, dealt: Dealt, count: number, events: LogEvent[]): void {
@@ -577,14 +732,15 @@ export class Table extends DurableObject<PokerWiseEnv> {
 
   /** The best hand among the eligible wins each pot. Whoever must show, shows; the rest may choose later. */
   private awardPots(saved: Saved, dealt: Dealt, events: LogEvent[]): void {
-    const board = saved.cards!.board.map((c) => c.card);
-    const strength = (id: string) => evaluate([...dealt.holes[id]!.map((c) => c.card), ...board]);
+    const { board, board2 } = saved.cards!;
+    const second = [...board.slice(0, 5 - saved.state.hand!.cardsToCome), ...board2];
+    const strength = (id: string, run: 1 | 2) => evaluate([...dealt.holes[id]!, ...(run === 1 ? board : second)].map((c) => c.card));
     this.turnOver(saved, dealt, showsFirst(saved.state)!, events);
     while (saved.state.phase === "showdown") {
       const pot = saved.state.hand!.pots.findIndex((p) => !p.shares);
-      const { eligible } = saved.state.hand!.pots[pot]!;
-      const best = Math.max(...eligible.map(strength));
-      const winners = eligible.filter((id) => strength(id) === best);
+      const { eligible, board: run = 1 } = saved.state.hand!.pots[pot]!;
+      const best = Math.max(...eligible.map((id) => strength(id, run)));
+      const winners = eligible.filter((id) => strength(id, run) === best);
       for (const id of winners) this.turnOver(saved, dealt, id, events);
       const cards = saved.cards;
       saved.cards = null; // this loop decides, so nothing should react to each award
@@ -592,6 +748,16 @@ export class Table extends DurableObject<PokerWiseEnv> {
       saved.cards = cards;
     }
     this.followCards(saved, events);
+    this.payBounty(saved, events);
+  }
+
+  /** Winning with seven-two and showing it collects the bounty by itself. */
+  private payBounty(saved: Saved, events: LogEvent[]): void {
+    const lucky = bountyWinners(saved.state).find((id) => {
+      const ranks = saved.cards?.shown[id]?.map((c) => c.card[0]).sort().join("");
+      return ranks === "27";
+    });
+    if (lucky) this.play(saved, { type: "claimBounty", player: lucky }, events);
   }
 
   /** The table has already forgotten these cards, so the player's own phone brings them, with proof. */
@@ -602,6 +768,7 @@ export class Table extends DurableObject<PokerWiseEnv> {
     must(places.length === 2 && seen.every((c, i) => c.dealt === places[i] && isProven(cards.fair, c)), "bad_cards");
     cards.shown[player] = seen;
     this.logCards(saved, { type: "show", player, cards: seen.map((c) => c.card) }, events);
+    this.payBounty(saved, events);
   }
 
   private logCards(saved: Saved, event: LogEvent, events: LogEvent[]): void {
@@ -681,7 +848,8 @@ export class Table extends DurableObject<PokerWiseEnv> {
     must(!saved.vote, "vote_open");
     const seat = saved.state.seats.find((s) => s.id === player);
     must(seat && !seat.left, "unknown_player");
-    must(kind === "leave" ? by === player : by !== player, "not_now");
+    must(kind === "leave" || kind === "bounty" ? by === player : by !== player, "not_now");
+    if (kind === "bounty") must(saved.mode === "real-cards-own-phones" && bountyWinners(saved.state).includes(player), "not_now");
     const now = Date.now();
     if (kind === "absent") {
       must(this.waitingFor(saved).includes(player) && !saved.paused, "not_now");
@@ -706,6 +874,7 @@ export class Table extends DurableObject<PokerWiseEnv> {
     events.push({ type: "vote", kind: vote.kind, player: vote.player, passed, yes: vote.yes.length, voters: vote.voters.length });
     if (!passed) return;
     if (vote.kind === "absent") this.play(saved, { type: "away", player: vote.player }, events);
+    else if (vote.kind === "bounty") this.play(saved, { type: "claimBounty", player: vote.player }, events);
     else this.takeOut(saved, vote.player, events);
   }
 
@@ -738,7 +907,7 @@ export class Table extends DurableObject<PokerWiseEnv> {
   }
 
   private async setNextAlarm(): Promise<void> {
-    const { mode, state, vote, gone, host, seal, runOutAt } = this.load();
+    const { mode, state, vote, gone, host, seal, runOutAt, offer, rabbitUntil } = this.load();
     const times: number[] = [];
     if (isLive(mode) && state.phase !== "ended" && this.ctx.getWebSockets().length > 0) {
       const now = Date.now();
@@ -746,6 +915,8 @@ export class Table extends DurableObject<PokerWiseEnv> {
       if (vote) times.push(vote.endsAt);
       if (gone[host] !== undefined) times.push(Math.max(now + 1000, gone[host] + WAIT.host));
     } else if (vote) times.push(vote.endsAt);
+    if (offer) times.push(offer.endsAt);
+    if (rabbitUntil !== null) times.push(rabbitUntil);
     if (seal) times.push(seal.until);
     if (runOutAt !== null) times.push(runOutAt);
     const next = Math.min(...times);
@@ -780,6 +951,13 @@ export class Table extends DurableObject<PokerWiseEnv> {
       vote: s.vote,
       chosen: Object.keys(s.claims),
       disagreed: s.disagreed,
+      offer: s.offer,
+      clock: s.clock && {
+        level: levelOf(s.clock) + 1,
+        minutes: s.clock.minutes,
+        nextAt: s.clock.since === null ? null : s.clock.since - s.clock.banked + (levelOf(s.clock) + 1) * s.clock.minutes * 60_000,
+      },
+      mayRabbit: s.rabbitUntil !== null,
       seal: s.seal && {
         handId: s.seal.handId,
         roots: s.seal.roots,
@@ -788,7 +966,7 @@ export class Table extends DurableObject<PokerWiseEnv> {
         stage: s.seal.stage,
         commits: s.seal.stage === "reveal" ? s.seal.commits : {},
       },
-      cards: s.cards && { fair: s.cards.fair, board: s.cards.board, shown: s.cards.shown, mine: own ?? null },
+      cards: s.cards && { fair: s.cards.fair, board: s.cards.board, board2: s.cards.board2, rabbit: s.cards.rabbit, shown: s.cards.shown, mine: own ?? null },
       now: Date.now(),
     };
   }
@@ -797,7 +975,7 @@ export class Table extends DurableObject<PokerWiseEnv> {
     return this.ctx.storage.sql.exec<{ seq: number; at: number; by: string; text: string }>("SELECT seq, at, by, text FROM chat ORDER BY seq").toArray();
   }
 
-  private slowDown(player: string, what: "chat" | "move" | "nudged", most: number): void {
+  private slowDown(player: string, what: "chat" | "move" | "nudged" | "thrown", most: number): void {
     const key = `${what} ${player}`;
     const now = Date.now();
     const recent = (this.recent.get(key) ?? []).filter((at) => now - at < 10_000);
@@ -809,14 +987,15 @@ export class Table extends DurableObject<PokerWiseEnv> {
     const saved = this.ctx.storage.kv.get<Saved>("game");
     if (!saved) throw new Error("this table has no game");
     // Games started before live tables existed lack the newer fields.
-    const older = { mode: "real-cards-one-phone" as const, code: null, host: "", names: {}, turn: saved.version, turnSince: saved.startedAt, gone: {}, paused: false, vote: null, claims: {}, disagreed: false, seal: null, cards: null, runOutAt: null, hands: [], tallies: {} };
-    return { ...older, ...saved };
+    const older = { mode: "real-cards-one-phone" as const, code: null, host: "", names: {}, turn: saved.version, turnSince: saved.startedAt, gone: {}, paused: false, vote: null, claims: {}, disagreed: false, seal: null, cards: null, runOutAt: null, hands: [], tallies: {}, offer: null, asksTwice: false, clock: null, rabbitUntil: null };
+    const state: GameState = { ...saved.state, extras: saved.state.extras ?? { straddles: false, straddler: null, bomb: 0, bounty: 0 }, tournament: saved.state.tournament ?? null };
+    return { ...older, ...saved, state };
   }
 
   private save(saved: Saved, by: string, events: LogEvent[]): void {
     saved.version += 1;
     if (saved.state.phase === "ended") {
-      Object.assign(saved, { seal: null, runOutAt: null, vote: null });
+      Object.assign(saved, { seal: null, runOutAt: null, vote: null, offer: null, rabbitUntil: null });
       this.ctx.storage.kv.delete("secret");
     }
     this.ctx.storage.transactionSync(() => {
@@ -837,6 +1016,7 @@ function send(socket: WebSocket, message: LiveMessage): void {
   }
 }
 
+const levelOf = ({ minutes, banked, since }: Clock) => Math.floor((banked + (since === null ? 0 : Date.now() - since)) / (minutes * 60_000));
 const isLive = (mode: TableMode) => mode !== "real-cards-one-phone";
 const attachmentOf = (socket: WebSocket) => socket.deserializeAttachment() as { player: string | null; at: number };
 

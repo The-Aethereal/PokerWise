@@ -15,6 +15,7 @@ export interface FinishedGame {
   startedAt: number;
   place: string | null;
   hands: number;
+  tournament?: true;
   host: string;
   players: RowInput[];
 }
@@ -239,14 +240,14 @@ export async function readLedger(db: D1Database, admin: boolean): Promise<Ledger
     readEntries(db),
     db.prepare(`SELECT body FROM proposals WHERE ${STILL_WAITING}`).bind(now).all<{ body: string }>(),
     db.prepare("SELECT status, body FROM proposals WHERE status IN ('declined', 'withdrawn') OR (status = 'pending' AND expires_at <= ?) ORDER BY expires_at DESC LIMIT 50").bind(now).all<{ status: string; body: string }>(),
-    db.prepare("SELECT id, real_name, nickname FROM users").all<{ id: string; real_name: string; nickname: string | null }>(),
+    db.prepare("SELECT id, real_name, nickname, avatar FROM users").all<{ id: string; real_name: string; nickname: string | null; avatar: number }>(),
     db.prepare("SELECT g.created_at, u.id, u.real_name FROM games g JOIN users u ON u.id = g.operator_id WHERE g.ended_at IS NULL").all<{ created_at: number; id: string; real_name: string }>(),
   ]);
   return {
     entries,
     proposals: proposals.results.map((r) => JSON.parse(r.body) as Proposal),
     lapsed: lapsed.results.map((r) => ({ ...(JSON.parse(r.body) as Proposal), outcome: r.status === "pending" ? "expired" : (r.status as "declined" | "withdrawn") }) satisfies Lapsed),
-    names: Object.fromEntries(users.results.map((u): [string, PlayerName] => [u.id, { realName: u.real_name, nickname: u.nickname }])),
+    names: Object.fromEntries(users.results.map((u): [string, PlayerName] => [u.id, { realName: u.real_name, nickname: u.nickname, avatar: u.avatar }])),
     live: (admin ? live.results : []).map((g) => ({ startedAt: g.created_at, host: { id: g.id, name: g.real_name } })),
   };
 }

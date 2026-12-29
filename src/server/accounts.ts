@@ -14,6 +14,8 @@ interface UserRow {
   language: string;
   backup: string | null;
   share_style: number;
+  avatar: number;
+  card_back: number;
 }
 
 export interface Identity {
@@ -55,7 +57,7 @@ export async function userForToken(db: D1Database, token: string, now: number, f
   // Admins are recognised by player ID. Email addresses follow a pattern, so they decide nothing here.
   const row = await db
     .prepare(
-      `SELECT u.id, u.email, u.real_name, u.nickname, u.theme, u.language, u.share_style,
+      `SELECT u.id, u.email, u.real_name, u.nickname, u.theme, u.language, u.share_style, u.avatar, u.card_back,
          (SELECT body FROM ledger_entries WHERE type = 'backup_admin' ORDER BY seq DESC LIMIT 1) AS backup
        FROM sessions s JOIN users u ON u.id = s.user_id
        WHERE s.token_hash = ? AND s.expires_at > ?`,
@@ -72,6 +74,8 @@ export async function userForToken(db: D1Database, token: string, now: number, f
     theme: THEMES.includes(row.theme as Theme) ? (row.theme as Theme) : DEFAULT_THEME,
     language: row.language,
     shareStyle: row.share_style === 1,
+    avatar: row.avatar,
+    cardBack: row.card_back,
     admin: row.id === firstAdmin ? "first" : row.id === backup?.id ? "backup" : null,
   };
 }
@@ -81,10 +85,12 @@ export interface Preferences {
   theme?: Theme | undefined;
   language?: string | undefined;
   shareStyle?: boolean | undefined;
+  avatar?: number | undefined;
+  cardBack?: number | undefined;
 }
 
 export async function savePreferences(db: D1Database, userId: string, p: Preferences): Promise<void> {
-  const values = { nickname: p.nickname, theme: p.theme, language: p.language, share_style: p.shareStyle === undefined ? undefined : Number(p.shareStyle) };
+  const values = { nickname: p.nickname, theme: p.theme, language: p.language, share_style: p.shareStyle === undefined ? undefined : Number(p.shareStyle), avatar: p.avatar, card_back: p.cardBack };
   const changes = Object.entries(values).filter(([, value]) => value !== undefined);
   if (changes.length === 0) return;
   await db

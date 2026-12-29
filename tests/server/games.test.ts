@@ -36,7 +36,7 @@ async function call(who: string, path: string, body?: unknown) {
   return { status: response.status, ...((await response.json()) as { game: GameView; error?: string; entries: LogEntry[]; members: unknown[] }) };
 }
 const id = (letter: string) => people[letter]!.id;
-const body = (letters: string, extra = {}) => ({ mode: "real-cards-one-phone", players: [...letters].map(id), firstDealer: id(letters[0]!), buyIn: 500, blinds: { smallBlind: 10, bigBlind: 20, ante: 0 }, place: "", ...extra });
+const body = (letters: string, extra = {}) => ({ mode: "real-cards-one-phone", players: [...letters].map(id), firstDealer: id(letters[0]!), buyIn: 500, blinds: { smallBlind: 10, bigBlind: 20, ante: 0 }, place: "", tournament: null, straddles: false, twice: false, ...extra });
 const start = async (who: string, letters: string) => (await call(who, "/games", body(letters))).game;
 const send = (who: string, game: GameView, command: TableCommand, key: string = crypto.randomUUID()) =>
   call(who, `/games/${game.id}/commands`, { id: key, turn: game.turn, command });
@@ -45,7 +45,7 @@ describe("starting a game", () => {
   it("seats the players in order and returns names but no private details", async () => {
     const game = await start("A", "ABC");
     expect(game.state.seats.map((s) => s.id)).toEqual(["A", "B", "C"].map(id));
-    expect(game.names[id("B")]).toEqual({ realName: "Invented B", nickname: null });
+    expect(game.names[id("B")]).toEqual({ realName: "Invented B", nickname: null, avatar: 0 });
     const everything = JSON.stringify([game, await call("A", "/members")]);
     expect(everything).not.toContain("@");
     expect((await call("C", "/games/current")).game.id).toBe(game.id);
@@ -142,7 +142,7 @@ describe("playing", () => {
     while (game.state.phase === "betting") ({ game } = await send("A", game, { type: "fold", player: options(game.state)!.player }));
     ({ game } = await send("A", game, { type: "end" }));
     const row = await env.DB.prepare("SELECT result, ended_at FROM games").first<{ result: string; ended_at: number }>();
-    expect(JSON.parse(row!.result)).toEqual({ hands: 1, buyIn: 500, players: [{ id: id("A"), boughtIn: 500, stack: 500 }, { id: id("B"), boughtIn: 500, stack: 490 }, { id: id("C"), boughtIn: 500, stack: 510 }] });
+    expect(JSON.parse(row!.result)).toEqual({ hands: 1, buyIn: 500, tournament: false, players: [{ id: id("A"), boughtIn: 500, stack: 500 }, { id: id("B"), boughtIn: 500, stack: 490 }, { id: id("C"), boughtIn: 500, stack: 510 }] });
     expect((await call("A", "/games/current")).game).toBeNull();
     expect((await call("B", `/games/${game.id}`)).game.state.phase).toBe("ended");
     expect((await send("A", game, { type: "deal" })).status).toBe(409);

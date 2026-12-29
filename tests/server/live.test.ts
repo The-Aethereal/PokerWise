@@ -85,7 +85,7 @@ const events = async () => (await call("A", `/games/${id}/log`)).entries.flatMap
 
 async function open(letters: string) {
   phones = {};
-  const body = { mode: "real-cards-own-phones", players: [letters[0]], firstDealer: letters[0], buyIn: 500, blinds: { smallBlind: 10, bigBlind: 20, ante: 0 }, place: "" };
+  const body = { mode: "real-cards-own-phones", players: [letters[0]], firstDealer: letters[0], buyIn: 500, blinds: { smallBlind: 10, bigBlind: 20, ante: 0 }, place: "", tournament: null, straddles: false, twice: false };
   ({ id } = (await call(letters[0]!, "/games", body)).game);
   for (const [i, who] of [...letters].entries()) {
     phones[who] = new Phone(who, id);
@@ -124,7 +124,7 @@ describe("joining", () => {
     expect((await send("A", { type: "join", player: "C", after: "A" })).error).toBe("not_host");
     expect((await call("C", "/games/current")).game).toBeNull(); // C kept no half seat
     expect((await send("B", { type: "join", player: "B", after: "A" })).error).toBe("already_seated");
-    expect((await call("B", "/games", { mode: "real-cards-own-phones", players: ["B"], firstDealer: "B", buyIn: 500, blinds: { smallBlind: 1, bigBlind: 2, ante: 0 }, place: "" })).error).toBe("already_playing");
+    expect((await call("B", "/games", { mode: "real-cards-own-phones", players: ["B"], firstDealer: "B", buyIn: 500, blinds: { smallBlind: 1, bigBlind: 2, ante: 0 }, place: "", tournament: null, straddles: false, twice: false })).error).toBe("already_playing");
   });
 
   it("refuses live connections from other sites and from people not signed in", async () => {
@@ -354,6 +354,36 @@ describe("votes", () => {
     await ok("A", { type: "end" });
     const { result } = (await env.DB.prepare("SELECT result FROM games").first<{ result: string }>())!;
     expect((JSON.parse(result) as { players: { stack: number }[] }).players.reduce((n, p) => n + p.stack, 0)).toBe(1500);
+  });
+});
+
+describe("extras with real cards", () => {
+  it("lets the winner claim the seven-two bounty when most of the others confirm", async () => {
+    await open("ABC");
+    await ok("A", { type: "bounty", amount: 40 });
+    for (const who of ["B", "C"]) await ok(who, { type: "answer", offer: (await now()).offer!.id, yes: true });
+    await ok("A", { type: "deal" });
+    await ok("A", { type: "fold", player: "A" });
+    await ok("B", { type: "fold", player: "B" });
+    expect((await send("B", { type: "startVote", kind: "bounty", player: "B" })).error).toBe("not_now");
+    const { vote } = await ok("C", { type: "startVote", kind: "bounty", player: "C" });
+    expect(vote).toMatchObject({ voters: ["A", "B"], yes: [] });
+    await ok("A", { type: "ballot", vote: vote!.id, yes: true });
+    const { state } = await ok("B", { type: "ballot", vote: vote!.id, yes: true });
+    expect(state.seats.map((s) => s.stack)).toEqual([460, 450, 590]);
+    expect((await ok("B", { type: "bounty", amount: 0 })).state.extras.bounty).toBe(0); // anyone may turn it off
+  });
+
+  it("asks everyone in the hand before running it twice, then asks about each board", async () => {
+    await open("AB");
+    await ok("A", { type: "deal" });
+    await ok("A", { type: "raise", player: "A", to: 500 });
+    await ok("B", { type: "call", player: "B" });
+    await ok("A", { type: "runTwice" });
+    const both = await ok("B", { type: "answer", offer: (await now()).offer!.id, yes: true });
+    expect(both.state.hand!.pots.map((p) => p.board)).toEqual([1, 2]);
+    for (const [pot, winner] of [[0, "A"], [1, "B"]] as const) for (const who of ["A", "B"]) await ok(who, { type: "claim", pot, winners: [winner] });
+    expect((await now()).state.seats.map((s) => s.stack)).toEqual([500, 500]);
   });
 });
 

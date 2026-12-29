@@ -34,9 +34,18 @@ export const WAIT = {
   seal: 5 * SECOND,
   /** Between board cards when nobody can bet any more. */
   runOut: 2500,
+  /** To answer whether to run it twice, while the board waits. */
+  twice: 10 * SECOND,
+  /** How long the cards that would have come can still be asked for. */
+  rabbit: 120 * SECOND,
 } as const;
 
 export const TABLE_MODES = ["real-cards-one-phone", "real-cards-own-phones", "online", "table-screen"] as const;
 export type TableMode = (typeof TABLE_MODES)[number];
 /** Modes where the app deals, so it knows the cards. */
 export const dealsCards = (mode: TableMode) => mode === "online" || mode === "table-screen";
+
+export const AVATARS = 13; // 0 is the player's initial
+export const CARD_BACKS = 5;
+export const THROWS = ["tomato", "paper", "flower", "snowball", "heart"] as const;
+export type Throw = (typeof THROWS)[number];

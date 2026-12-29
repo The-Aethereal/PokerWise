@@ -8,6 +8,8 @@ export interface Me {
   theme: Theme;
   language: string;
   shareStyle: boolean;
+  avatar: number;
+  cardBack: number;
   admin: "first" | "backup" | null;
 }
 

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { MAX_CHIPS, MAX_PLAYERS } from "../engine/engine";
 import type { Award, Style } from "../stats/tally";
-import { TABLE_MODES, type TableMode } from "./config";
+import { TABLE_MODES, THROWS, type TableMode, type Throw } from "./config";
 import type { FairRecord, SeenCard } from "../cards/fair";
 import type { GameEvent, GameState, Problem } from "../engine/types";
 
@@ -21,6 +21,11 @@ export const NewGameBody = z.strictObject({
   buyIn: chips,
   blinds,
   place: z.string().max(1000),
+  /** Blinds rise every so many minutes. Null for an ordinary game. */
+  tournament: z.strictObject({ minutes: z.int().min(1).max(60), rebuys: z.boolean() }).nullable(),
+  straddles: z.boolean(),
+  /** Ask about running it twice whenever players are all-in. */
+  twice: z.boolean(),
 });
 export type NewGameBody = z.infer<typeof NewGameBody>;
 
@@ -41,12 +46,20 @@ const command = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("undo") }),
   /** Own phones: what this player says about who won. */
   z.strictObject({ type: z.literal("claim"), pot, winners: seats }),
-  z.strictObject({ type: z.literal("startVote"), kind: z.enum(["absent", "kick", "leave"]), player: id }),
+  z.strictObject({ type: z.literal("startVote"), kind: z.enum(["absent", "kick", "leave", "bounty"]), player: id }),
   z.strictObject({ type: z.literal("ballot"), vote: z.int(), yes: z.boolean() }),
   z.strictObject({ type: z.literal("nudge"), player: id }),
   z.strictObject({ type: z.literal("pause"), on: z.boolean() }),
   /** After a hand: turning over your own cards, with their proofs. The table no longer has them by then. */
   z.strictObject({ type: z.literal("show"), cards: z.array(seenCard).length(2) }),
+  z.strictObject({ type: z.literal("straddle"), player: id, on: z.boolean() }),
+  /** Zero turns them off. Otherwise everyone affected has to agree, except with one phone. */
+  z.strictObject({ type: z.enum(["bomb", "bounty"]), amount: chips }),
+  z.strictObject({ type: z.literal("claimBounty"), player: id }),
+  z.strictObject({ type: z.literal("runTwice") }),
+  z.strictObject({ type: z.literal("answer"), offer: z.int(), yes: z.boolean() }),
+  z.strictObject({ type: z.literal("rabbit") }),
+  z.strictObject({ type: z.literal("throw"), at: id, what: z.enum(THROWS) }),
   z.strictObject({ type: z.literal("chat"), text: z.string().max(1000) }),
 ]);
 export type TableCommand = z.infer<typeof command>;
@@ -64,7 +77,8 @@ export type CommandBody = z.infer<typeof CommandBody>;
 export const SealMessage = z.strictObject({ type: z.enum(["commit", "reveal"]), handId: z.uuid(), value: hex(64) });
 export type SealMessage = z.infer<typeof SealMessage>;
 
-export type VoteKind = "absent" | "kick" | "leave";
+export type VoteKind = "absent" | "kick" | "leave" | "bounty";
+export type OfferKind = "bomb" | "bounty" | "twice";
 
 export type LogEvent =
   | GameEvent
@@ -74,7 +88,9 @@ export type LogEvent =
   | { type: "voteStarted"; kind: VoteKind; player: string }
   | { type: "vote"; kind: VoteKind; player: string; passed: boolean; yes: number; voters: number }
   | { type: "disagreed" | "pause" | "resume" | "noDeal" }
-  | { type: "board"; cards: string[] }
+  | { type: "board" | "board2" | "rabbit"; cards: string[] }
+  | { type: "offer"; kind: OfferKind; amount: number }
+  | { type: "offerDropped"; kind: OfferKind }
   | { type: "show"; player: string; cards: string[] }
   /** A phone stopped answering while the cards were being dealt, so everything started again without it. */
   | { type: "redeal" | "leftOut"; player: string }
@@ -92,6 +108,8 @@ export interface LogEntry {
 export interface PlayerName {
   realName: string;
   nickname: string | null;
+  /** Number in the built-in set, or 0. */
+  avatar: number;
 }
 
 export interface Vote {
@@ -103,6 +121,24 @@ export interface Vote {
   yes: string[];
   no: string[];
   endsAt: number;
+}
+
+/** Something that needs a yes from everyone it affects. */
+export interface Offer {
+  id: number;
+  kind: OfferKind;
+  amount: number;
+  asked: string[];
+  yes: string[];
+  endsAt: number;
+}
+
+export interface ClockView {
+  /** Counted from 1. */
+  level: number;
+  minutes: number;
+  /** When the blinds go up, or null while the clock stands still. */
+  nextAt: number | null;
 }
 
 /** The decks are sealed and the phones are choosing the shuffle. Takes a moment. */
@@ -119,6 +155,10 @@ export interface SealView {
 export interface CardsView {
   fair: FairRecord;
   board: SeenCard[];
+  /** The second run's own cards, after "run it twice". */
+  board2: SeenCard[];
+  /** Cards that would have come, if someone asked. */
+  rabbit: SeenCard[];
   /** Cards turned face up for everyone. */
   shown: Record<string, SeenCard[]>;
   /** The viewer's own cards, while the hand lasts. */
@@ -143,6 +183,10 @@ export interface TableView {
   gone: Record<string, number>;
   paused: boolean;
   vote: Vote | null;
+  offer: Offer | null;
+  clock: ClockView | null;
+  /** Cards that would have come can still be turned over. */
+  mayRabbit: boolean;
   /** Players who have already said who won this pot. */
   chosen: string[];
   /** The last answers did not match, so everyone is asked again. */
@@ -166,7 +210,7 @@ export interface ChatMessage {
 }
 
 /** What a table sends to the phones watching it. */
-export type LiveMessage = { type: "game"; game: TableView } | { type: "chat"; messages: ChatMessage[] } | { type: "nudge"; by: string };
+export type LiveMessage = { type: "game"; game: TableView } | { type: "chat"; messages: ChatMessage[] } | { type: "nudge"; by: string } | { type: "throw"; by: string; at: string; what: Throw };
 
 /** One finished hand, as kept for later. Only cards that everyone saw. */
 export interface HandRecord {
@@ -216,4 +260,6 @@ export type GameProblem =
   | "too_soon"
   | "too_fast"
   | "nobody_here"
-  | "bad_cards";
+  | "bad_cards"
+  | "offer_open"
+  | "offer_over";
