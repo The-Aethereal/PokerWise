@@ -1,8 +1,10 @@
 import { z } from "zod";
 import { MAX_CHIPS, MAX_PLAYERS } from "../engine/engine";
+import { TABLE_MODES, type TableMode } from "./config";
+import type { FairRecord, SeenCard } from "../cards/fair";
 import type { GameEvent, GameState, Problem } from "../engine/types";
 
-export type TableMode = "real-cards-one-phone" | "real-cards-own-phones";
+export type { TableMode };
 
 const id = z.string().min(1).max(64);
 const chips = z.int().min(0).max(MAX_CHIPS);
@@ -11,7 +13,7 @@ const seats = z.array(id).min(1).max(MAX_PLAYERS);
 const pot = z.int().min(0).max(MAX_PLAYERS);
 
 export const NewGameBody = z.strictObject({
-  mode: z.enum(["real-cards-one-phone", "real-cards-own-phones"]),
+  mode: z.enum(TABLE_MODES),
   /** With own phones this is just the host. Everyone else joins by themselves. */
   players: seats,
   firstDealer: id,
@@ -20,6 +22,9 @@ export const NewGameBody = z.strictObject({
   place: z.string().max(1000),
 });
 export type NewGameBody = z.infer<typeof NewGameBody>;
+
+const hex = (length: number) => z.string().regex(new RegExp(`^[0-9a-f]{${length}}$`));
+const seenCard = z.strictObject({ dealt: z.int().min(0).max(51), card: z.string().regex(/^[2-9TJQKA][shdc]$/), salt: hex(32), proof: z.array(hex(64)).max(6) });
 
 const command = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("deal") }),
@@ -39,6 +44,8 @@ const command = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("ballot"), vote: z.int(), yes: z.boolean() }),
   z.strictObject({ type: z.literal("nudge"), player: id }),
   z.strictObject({ type: z.literal("pause"), on: z.boolean() }),
+  /** After a hand: turning over your own cards, with their proofs. The table no longer has them by then. */
+  z.strictObject({ type: z.literal("show"), cards: z.array(seenCard).length(2) }),
   z.strictObject({ type: z.literal("chat"), text: z.string().max(1000) }),
 ]);
 export type TableCommand = z.infer<typeof command>;
@@ -52,6 +59,10 @@ export const CommandBody = z.strictObject({
 });
 export type CommandBody = z.infer<typeof CommandBody>;
 
+/** What a phone sends over the live connection while a hand is being dealt. */
+export const SealMessage = z.strictObject({ type: z.enum(["commit", "reveal"]), handId: z.uuid(), value: hex(64) });
+export type SealMessage = z.infer<typeof SealMessage>;
+
 export type VoteKind = "absent" | "kick" | "leave";
 
 export type LogEvent =
@@ -61,7 +72,11 @@ export type LogEvent =
   | { type: "takeover" | "host" | "voteCancelled"; player: string }
   | { type: "voteStarted"; kind: VoteKind; player: string }
   | { type: "vote"; kind: VoteKind; player: string; passed: boolean; yes: number; voters: number }
-  | { type: "disagreed" | "pause" | "resume" };
+  | { type: "disagreed" | "pause" | "resume" | "noDeal" }
+  | { type: "board"; cards: string[] }
+  | { type: "show"; player: string; cards: string[] }
+  /** A phone stopped answering while the cards were being dealt, so everything started again without it. */
+  | { type: "redeal"; player: string };
 
 export interface LogEntry {
   seq: number;
@@ -87,6 +102,26 @@ export interface Vote {
   endsAt: number;
 }
 
+/** The decks are sealed and the phones are choosing the shuffle. Takes a moment. */
+export interface SealView {
+  handId: string;
+  roots: { A: string; B: string };
+  order: string[];
+  asked: string[];
+  stage: "commit" | "reveal";
+  /** Sent once all of them are in. */
+  commits: Record<string, string>;
+}
+
+export interface CardsView {
+  fair: FairRecord;
+  board: SeenCard[];
+  /** Cards turned face up for everyone. */
+  shown: Record<string, SeenCard[]>;
+  /** The viewer's own cards, while the hand lasts. */
+  mine: SeenCard[] | null;
+}
+
 export interface TableView {
   mode: TableMode;
   code: string | null;
@@ -109,6 +144,9 @@ export interface TableView {
   chosen: string[];
   /** The last answers did not match, so everyone is asked again. */
   disagreed: boolean;
+  seal: SealView | null;
+  /** The current hand's cards, or the last one's. Null when people use real cards. */
+  cards: CardsView | null;
   /** The server's clock, so phones with a wrong one still count correctly. */
   now: number;
 }
@@ -126,6 +164,18 @@ export interface ChatMessage {
 
 /** What a table sends to the phones watching it. */
 export type LiveMessage = { type: "game"; game: TableView } | { type: "chat"; messages: ChatMessage[] } | { type: "nudge"; by: string };
+
+/** One finished hand, as kept for later. Only cards that everyone saw. */
+export interface HandRecord {
+  number: number;
+  at: number;
+  mode: TableMode;
+  button: string;
+  /** Everyone at the table, with their chips before the hand. */
+  seats: { id: string; stack: number }[];
+  events: LogEvent[];
+  cards: Omit<CardsView, "mine"> | null;
+}
 
 export interface Member extends PlayerName {
   id: string;
@@ -146,4 +196,6 @@ export type GameProblem =
   | "vote_open"
   | "vote_over"
   | "too_soon"
-  | "too_fast";
+  | "too_fast"
+  | "nobody_here"
+  | "bad_cards";

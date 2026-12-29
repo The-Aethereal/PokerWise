@@ -30,4 +30,13 @@ export const WAIT = {
   /** A phone says hello this often. Without a word for `silence`, it counts as gone. */
   ping: 8 * SECOND,
   silence: 20 * SECOND,
+  /** Time a phone has to answer while a hand is dealt. */
+  seal: 5 * SECOND,
+  /** Between board cards when nobody can bet any more. */
+  runOut: 2500,
 } as const;
+
+export const TABLE_MODES = ["real-cards-one-phone", "real-cards-own-phones", "online", "table-screen"] as const;
+export type TableMode = (typeof TABLE_MODES)[number];
+/** Modes where the app deals, so it knows the cards. */
+export const dealsCards = (mode: TableMode) => mode === "online" || mode === "table-screen";

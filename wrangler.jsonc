@@ -4,6 +4,8 @@
   "main": "src/server/index.ts",
   // The newest date the test runtime supports.
   "compatibility_date": "2026-08-15",
+  // For fast hashing when dealing cards.
+  "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
   // Per-version preview addresses would not be registered with Google, so sign-in would fail there.
   "preview_urls": false,

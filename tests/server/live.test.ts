@@ -17,7 +17,7 @@ beforeAll(async () => {
   await env.DB.prepare(`INSERT INTO ledger_entries VALUES (1, 'semester_started', NULL, '{"seq":1,"at":0,"by":{"id":"x","name":"x"},"type":"semester_started","name":"Test term"}', 'x')`).run();
 });
 beforeEach(async () => {
-  await env.DB.batch(["game_players", "games", "sessions", "users"].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+  await env.DB.batch(["screens", "hands", "game_players", "games", "sessions", "users"].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   for (const id of "ABCDEFG") cookies[id] = `__Host-session=${await signIn(env.DB, { id, sub: id, email: `${id}@test.iitr.ac.in`, name: `Invented ${id}` }, Date.now())}`;
 });
 
@@ -56,7 +56,7 @@ class Phone {
   }
 }
 async function settled(done: () => boolean) {
-  for (let i = 0; i < 200 && !done(); i++) await new Promise((r) => setTimeout(r, 5));
+  for (let i = 0; i < 2000 && !done(); i++) await new Promise((r) => setTimeout(r, 5));
   expect(done()).toBe(true);
 }
 
@@ -95,7 +95,7 @@ async function open(letters: string) {
 }
 const drop = async (who: string) => {
   phones[who]!.close();
-  for (let i = 0; i < 200 && (await now()).gone[who] === undefined; i++) await new Promise((r) => setTimeout(r, 5));
+  for (let i = 0; i < 1000 && (await now()).gone[who] === undefined; i++) await new Promise((r) => setTimeout(r, 5));
   expect((await now()).gone[who]).toBeDefined();
 };
 afterEach(() => Object.values(phones).forEach((p) => p.close()));

@@ -10,7 +10,7 @@ import { LedgerAction } from "../shared/ledger-api";
 import { savePreferences, SESSION_SECONDS, signIn, signOut, userForToken, type Identity } from "./accounts";
 import { randomToken, sha256 } from "./bytes";
 import { checkEligibility } from "./eligibility";
-import { CODE, connect, currentGame, findByCode, listMembers, readGame, readLog, sendCommand, startGame, takeOver } from "./games";
+import { CODE, connect, connectScreen, currentGame, findByCode, linkScreen, listMembers, readGame, readLog, readScreen, SCREEN_TOKEN, sendCommand, startGame, takeOver } from "./games";
 import { readLedger, theLedger } from "./ledger";
 import { authorizeUrl, exchangeCode, googleKeys, verifyIdToken, type Fetch, type GoogleClient } from "./google";
 import { testPlayer } from "./test-login";
@@ -151,8 +151,8 @@ export function createApp(fetcher: Fetch = (url, init) => fetch(url, init)): Hon
     }),
   );
   app.get("/api/games/:id", (c) =>
-    signedIn(c, async () => {
-      const game = await readGame(c.env, c.req.param("id"));
+    signedIn(c, async (me) => {
+      const game = await readGame(c.env, me, c.req.param("id"));
       return game ? c.json({ game }) : missing(c);
     }),
   );
@@ -164,9 +164,23 @@ export function createApp(fetcher: Fetch = (url, init) => fetch(url, init)): Hon
     }),
   );
   app.get("/api/games/:id/live", (c) => {
-    // Browsers do not apply the usual cross-site rules to these connections, so check here.
-    if (c.req.header("upgrade") !== "websocket" || c.req.header("origin") !== new URL(c.req.url).origin) return c.json({ error: "wrong_origin" }, 403);
+    if (!isOwnSocket(c)) return c.json({ error: "wrong_origin" }, 403);
     return signedIn(c, async (me) => (await connect(c.env, me, c.req.param("id"), c.req.raw)) ?? missing(c));
+  });
+  app.get("/api/screens/:token", async (c) => {
+    const token = c.req.param("token");
+    return c.json({ game: SCREEN_TOKEN.test(token) ? await readScreen(c.env, token) : null });
+  });
+  app.post("/api/screens/:token", (c) =>
+    signedIn(c, async (me) => {
+      const token = c.req.param("token");
+      const id = SCREEN_TOKEN.test(token) ? await linkScreen(c.env, me, token) : null;
+      return id ? c.json({ id }) : missing(c);
+    }),
+  );
+  app.get("/api/screens/:token/live", async (c) => {
+    if (!isOwnSocket(c)) return c.json({ error: "wrong_origin" }, 403);
+    return (await connectScreen(c.env, c.req.param("token"), c.req.raw)) ?? missing(c);
   });
   app.get("/api/games/:id/log", (c) =>
     signedIn(c, async () => {
@@ -191,6 +205,9 @@ function googleClient(c: Ctx): GoogleClient | null {
   if (!id || !secret) return null;
   return { id, secret, redirectUri: `${new URL(c.req.url).origin}/auth/google/callback` };
 }
+
+/** Browsers do not apply the usual cross-site rules to live connections, so the origin is checked here. */
+const isOwnSocket = (c: Ctx) => c.req.header("upgrade") === "websocket" && c.req.header("origin") === new URL(c.req.url).origin;
 
 function backWith(c: Ctx, problem: SignInProblem) {
   return c.redirect(`/?signin=${problem}`);

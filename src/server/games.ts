@@ -41,14 +41,14 @@ export async function currentGame(env: PokerWiseEnv, me: Me): Promise<GameView |
     .bind(me.id)
     .first<GameRow>();
   if (!row) return null;
-  const game = await openGame(env, row);
+  const game = await openGame(env, row, me.id);
   return game.state.phase === "ended" ? null : game;
 }
 
 /** Any signed-in student with the link may watch. The id cannot be guessed. */
-export async function readGame(env: PokerWiseEnv, id: string): Promise<GameView | null> {
+export async function readGame(env: PokerWiseEnv, me: Me, id: string): Promise<GameView | null> {
   const row = await gameRow(env.DB, id);
-  return row && openGame(env, row);
+  return row && openGame(env, row, me.id);
 }
 
 export async function readLog(env: PokerWiseEnv, id: string): Promise<LogEntry[] | null> {
@@ -69,7 +69,7 @@ export async function connect(env: PokerWiseEnv, me: Me, id: string, request: Re
 }
 
 export async function startGame(env: PokerWiseEnv, me: Me, body: NewGameBody): Promise<Outcome> {
-  const own = body.mode === "real-cards-own-phones";
+  const own = body.mode !== "real-cards-one-phone"; // everyone joins from their own device
   if (own ? body.players.length !== 1 || body.players[0] !== me.id : body.players.length < 2) return { ok: false, problem: "need_two_players" };
   const { results: users } = await env.DB.prepare(`SELECT id, real_name, nickname FROM users WHERE id IN (${body.players.map(() => "?").join()})`)
     .bind(...body.players)
@@ -100,7 +100,7 @@ export async function startGame(env: PokerWiseEnv, me: Me, body: NewGameBody): P
     await table.discard();
     return { ok: false, problem: takenBy(error) };
   }
-  return { ok: true, game: await openGame(env, { id, mode, operator_id: me.id, ended_at: null, created_at: now, place: place.value || null }) };
+  return { ok: true, game: await openGame(env, { id, mode, operator_id: me.id, ended_at: null, created_at: now, place: place.value || null }, me.id) };
 }
 
 export async function sendCommand(env: PokerWiseEnv, me: Me, id: string, body: CommandBody): Promise<Outcome | null> {
@@ -117,7 +117,7 @@ export async function sendCommand(env: PokerWiseEnv, me: Me, id: string, body: C
       // Take the seat first, so two games cannot both add the same person.
       await env.DB.prepare("INSERT INTO game_players (game_id, user_id) VALUES (?, ?) ON CONFLICT (game_id, user_id) DO NOTHING").bind(id, joining).run();
     } catch (error) {
-      return { ok: false, problem: takenBy(error), game: await openGame(env, row) };
+      return { ok: false, problem: takenBy(error), game: await openGame(env, row, me.id) };
     }
   }
   const result = await tableFor(env, id).command(body, me.id, name);
@@ -139,7 +139,7 @@ export async function takeOver(env: PokerWiseEnv, me: Me, id: string): Promise<O
   const row = await gameRow(env.DB, id);
   if (!row) return null;
   const table = tableFor(env, id);
-  const { state } = await table.view();
+  const { state } = await table.view(null);
   if (row.ended_at || row.mode !== "real-cards-one-phone") return { ok: false, problem: "not_now" };
   if (!state.seats.some((s) => s.id === me.id && !s.left)) return { ok: false, problem: "not_seated" };
   if (row.operator_id !== me.id) {
@@ -150,13 +150,13 @@ export async function takeOver(env: PokerWiseEnv, me: Me, id: string): Promise<O
     }
     await table.setHost(me.id, "takeover");
   }
-  return { ok: true, game: await openGame(env, { ...row, operator_id: me.id }) };
+  return { ok: true, game: await openGame(env, { ...row, operator_id: me.id }, me.id) };
 }
 
 const gameRow = (db: D1Database, id: string) => db.prepare(`${GAME} WHERE id = ?`).bind(id).first<GameRow>();
 
-async function openGame(env: PokerWiseEnv, row: GameRow): Promise<GameView> {
-  return present(env, row, await tableFor(env, row.id).view());
+async function openGame(env: PokerWiseEnv, row: GameRow, viewer: string | null): Promise<GameView> {
+  return present(env, row, await tableFor(env, row.id).view(viewer));
 }
 
 async function present(env: PokerWiseEnv, row: GameRow, view: TableView): Promise<GameView> {
@@ -225,4 +225,35 @@ function takenBy(error: unknown): GameProblem {
   if (message.includes("UNIQUE") && message.includes("game_players.user_id")) return "already_playing";
   if (message.includes("FOREIGN KEY")) return "no_semester";
   throw error;
+}
+
+const SCREEN_DAYS = 2;
+export const SCREEN_TOKEN = /^[A-Za-z0-9_-]{22}$/;
+
+/** A player at the table lets a laptop or TV show it. */
+export async function linkScreen(env: PokerWiseEnv, me: Me, token: string): Promise<string | null> {
+  const game = await currentGame(env, me);
+  if (!game) return null;
+  const now = Date.now();
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM screens WHERE linked_at < ?").bind(now - SCREEN_DAYS * 24 * 60 * 60 * 1000),
+    env.DB.prepare("INSERT OR REPLACE INTO screens (token, game_id, linked_at) VALUES (?, ?, ?)").bind(token, game.id, now),
+  ]);
+  return game.id;
+}
+
+async function screenGame(db: D1Database, token: string): Promise<GameRow | null> {
+  const row = await db.prepare("SELECT game_id FROM screens WHERE token = ?").bind(token).first<{ game_id: string }>();
+  return row && gameRow(db, row.game_id);
+}
+
+/** Needs no sign-in: the token came from this very screen, and it opens only what everyone at the table sees. */
+export async function readScreen(env: PokerWiseEnv, token: string): Promise<GameView | null> {
+  const row = await screenGame(env.DB, token);
+  return row && openGame(env, row, null);
+}
+
+export async function connectScreen(env: PokerWiseEnv, token: string, request: Request): Promise<Response | null> {
+  const row = await screenGame(env.DB, token);
+  return row && tableFor(env, row.id).fetch(new Request(request.url, { headers: { upgrade: "websocket" } }));
 }

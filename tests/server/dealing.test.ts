@@ -1,0 +1,376 @@
+import { applyD1Migrations, runDurableObjectAlarm, runInDurableObject, type D1Migration } from "cloudflare:test";
+import { env as rawEnv } from "cloudflare:workers";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { checkHand, chooseNumber, commitTo, dealtTo } from "../../src/cards/check";
+import type { SeenCard } from "../../src/cards/fair";
+import { options } from "../../src/engine/engine";
+import { createApp } from "../../src/server/app";
+import { signIn } from "../../src/server/accounts";
+import type { Dealt } from "../../src/server/dealer";
+import type { GameView, HandRecord, LiveMessage, LogEntry, TableCommand, TableMode, TableView } from "../../src/shared/games";
+
+const env = rawEnv as unknown as PokerWiseEnv & { TEST_MIGRATIONS: D1Migration[] };
+const ORIGIN = "https://pokerwise.test";
+const app = createApp();
+const bindings = { DB: env.DB, TABLES: env.TABLES, LEDGER: env.LEDGER };
+const cookies: Record<string, string> = {};
+const TOKEN = "abcdefghijklmnopqrstuv";
+
+beforeAll(async () => {
+  await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
+  await env.DB.prepare(`INSERT INTO ledger_entries VALUES (1, 'semester_started', NULL, '{"seq":1,"at":0,"by":{"id":"x","name":"x"},"type":"semester_started","name":"Test term"}', 'x')`).run();
+});
+beforeEach(async () => {
+  await env.DB.batch(["screens", "hands", "game_players", "games", "sessions", "users"].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+  for (const id of "ABCDEFW") cookies[id] = `__Host-session=${await signIn(env.DB, { id, sub: id, email: `${id}@test.iitr.ac.in`, name: `Invented ${id}` }, Date.now())}`;
+  phones.clear();
+});
+
+/** One device, and every byte it was ever sent. */
+class Device {
+  received: string[] = [];
+  game!: TableView;
+  socket: WebSocket | null = null;
+  /** How this phone behaves while a hand is dealt. */
+  manners: "good" | "never commits" | "never reveals" = "good";
+  #numbers = new Map<string, string>();
+  #roots = new Map<string, { A: string; B: string }>();
+  constructor(readonly who: string | null) {}
+
+  async open() {
+    this.game = undefined!;
+    const path = this.who === null ? `/api/screens/${TOKEN}/live` : `/api/games/${id}/live`;
+    const response = await app.request(`${ORIGIN}${path}`, { headers: { cookie: cookies[this.who ?? ""] ?? "", origin: ORIGIN, upgrade: "websocket" } }, bindings);
+    expect(response.status).toBe(101);
+    const socket = response.webSocket!;
+    socket.addEventListener("message", ({ data }) => void this.#hear(data as string));
+    socket.accept();
+    this.socket = socket;
+    await until(() => this.game !== undefined);
+  }
+  close() {
+    this.socket?.close(1000, "bye");
+    this.socket = null;
+  }
+  async #hear(data: string) {
+    this.received.push(data);
+    const message = JSON.parse(data) as LiveMessage;
+    if (message.type !== "game") return;
+    this.game = message.game;
+    const { seal } = message.game;
+    if (!seal || !this.who || !seal.asked.includes(this.who)) return;
+    if (!this.#numbers.has(seal.handId)) this.#numbers.set(seal.handId, chooseNumber());
+    if (!this.#roots.has(seal.handId)) this.#roots.set(seal.handId, seal.roots);
+    const value = this.#numbers.get(seal.handId)!;
+    if (seal.stage === "commit" && this.manners !== "never commits") this.say({ type: "commit", handId: seal.handId, value: await commitTo(value) });
+    if (seal.stage === "reveal" && this.manners === "good") this.say({ type: "reveal", handId: seal.handId, value });
+  }
+  say(message: object) {
+    this.socket?.send(JSON.stringify(message));
+  }
+  mine = () => {
+    const { handId } = this.game.cards!.fair;
+    return this.who && this.#numbers.has(handId) && this.game.cards!.fair.commits[this.who] ? { player: this.who, value: this.#numbers.get(handId)!, roots: this.#roots.get(handId)! } : null;
+  };
+}
+
+let id = "";
+const phones = new Map<string, Device>();
+const phone = (who: string) => phones.get(who)!;
+async function until(done: () => boolean, what = "") {
+  for (let i = 0; i < 2000 && !done(); i++) await new Promise((r) => setTimeout(r, 5));
+  expect(done(), what).toBe(true);
+}
+async function call(who: string, path: string, body?: unknown) {
+  const init = { method: body === undefined ? "GET" : "POST", headers: { cookie: cookies[who] ?? "", origin: ORIGIN }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) };
+  const response = await app.request(`${ORIGIN}/api${path}`, init, bindings);
+  const text = await response.text();
+  phones.get(who)?.received.push(text); // answers, refusals and history count as things a device was sent
+  return { status: response.status, ...(JSON.parse(text) as { game: GameView; error?: string; entries: LogEntry[] }) };
+}
+const now = async (who = "A") => (await call(who, `/games/${id}`)).game;
+const send = async (who: string, command: TableCommand) => call(who, `/games/${id}/commands`, { id: crypto.randomUUID(), turn: (await now(who)).turn, command });
+const ok = async (who: string, command: TableCommand) => {
+  const result = await send(who, command);
+  expect(result.error, `${who} ${command.type}`).toBeUndefined();
+  return result.game;
+};
+const table = () => env.TABLES.get(env.TABLES.idFromName(id));
+const inside = <T>(look: (ctx: DurableObjectState) => T) => runInDurableObject(table(), (_: unknown, ctx: DurableObjectState) => look(ctx));
+const secret = () => inside((ctx) => ctx.storage.kv.get<{ dealt?: Dealt }>("secret"));
+/** Makes whatever the table is waiting for due now. */
+const hurry = async () => {
+  await inside((ctx) => {
+    const saved = ctx.storage.kv.get<{ seal: { until: number } | null; runOutAt: number | null }>("game")!;
+    if (saved.seal) saved.seal.until = 0;
+    if (saved.runOutAt !== null) saved.runOutAt = 0;
+    ctx.storage.kv.put("game", saved);
+  });
+  await runDurableObjectAlarm(table());
+};
+
+async function open(letters: string, mode: TableMode = "online") {
+  ({ id } = (await call(letters[0]!, "/games", { mode, players: [letters[0]], firstDealer: letters[0], buyIn: 500, blinds: { smallBlind: 10, bigBlind: 20, ante: 0 }, place: "" })).game);
+  for (const [i, who] of [...letters].entries()) {
+    phones.set(who, new Device(who));
+    await phone(who).open();
+    if (i > 0) await ok(who, { type: "join", player: who, after: letters[i - 1]! });
+  }
+}
+const deal = async (who = "A") => {
+  const { state } = await now();
+  await ok(who, { type: "deal" });
+  await until(() => [...phones.values()].every((p) => !p.socket || (p.game.state.handNumber === state.handNumber + 1 && p.game.cards !== null)), "dealt");
+};
+const visibleTo = (p: Device): SeenCard[] => {
+  const { board, shown, mine } = p.game.cards!;
+  const all = [...board, ...Object.values(shown).flat(), ...(mine ?? [])];
+  return all.filter((c, i) => all.findIndex((x) => x.dealt === c.dealt) === i);
+};
+
+describe("dealing", () => {
+  it("deals a hand that every phone can prove", async () => {
+    await open("ABC");
+    await deal();
+    for (const who of "ABC") {
+      const p = phone(who);
+      expect(p.game.cards!.mine).toHaveLength(2);
+      expect(p.game.cards!.mine!.map((c) => c.dealt)).toEqual(dealtTo(p.game.cards!.fair, who));
+      expect(p.mine()).not.toBeNull();
+      expect(await checkHand(p.game.cards!.fair, p.mine(), visibleTo(p))).toEqual({ ok: true, cards: 2 });
+    }
+    expect(phone("A").game.cards!.fair.order).toEqual(["B", "C", "A"]); // from the dealer's left
+    expect(phone("A").game.undoSteps).toBe(0);
+    expect((await send("A", { type: "undo" })).error).toBe("not_now");
+  });
+
+  it("leaves out a phone that never answers", async () => {
+    await open("ABC");
+    phone("B").manners = "never commits";
+    await ok("A", { type: "deal" });
+    await until(() => phone("A").game.seal !== null);
+    await hurry();
+    await until(() => phone("A").game.cards !== null);
+    expect(Object.keys(phone("A").game.cards!.fair.commits).sort()).toEqual(["A", "C"]);
+    await until(() => phone("B").game.cards?.mine?.length === 2); // still gets cards
+  });
+
+  it("scraps the deal and starts again with new decks when a phone promises but does not reveal", async () => {
+    await open("ABC");
+    phone("B").manners = "never reveals";
+    await ok("A", { type: "deal" });
+    await until(() => phone("A").game.seal?.stage === "reveal");
+    const first = phone("A").game.seal!;
+    await hurry();
+    await until(() => phone("A").game.cards !== null);
+    const { fair } = phone("A").game.cards!;
+    expect(fair.handId).not.toBe(first.handId);
+    expect([fair.roots.A === first.roots.A, Object.keys(fair.commits).sort()]).toEqual([false, ["A", "C"]]);
+    expect(phone("A").game.state.handNumber).toBe(1);
+    expect((await call("A", `/games/${id}/log`)).entries.flatMap((e) => e.events)).toContainEqual({ type: "redeal", player: "B" });
+  });
+
+  it("deals nothing when no phone takes part", async () => {
+    await open("AB");
+    phone("A").manners = phone("B").manners = "never reveals";
+    await ok("A", { type: "deal" });
+    for (let i = 0; i < 4 && (await now()).seal; i++) {
+      await until(() => phone("A").game.seal?.stage !== "commit" || phone("A").game.seal === null);
+      await hurry();
+    }
+    const after = await now();
+    expect([after.seal, after.cards, after.state.handNumber]).toEqual([null, null, 0]);
+  });
+
+  it("ignores numbers from people who are not asked, and second thoughts", async () => {
+    await open("AB");
+    const watcher = new Device("W");
+    await watcher.open();
+    phone("B").manners = "never commits";
+    await ok("A", { type: "deal" });
+    await until(() => phone("B").game.seal !== null);
+    const { handId } = phone("B").game.seal!;
+    watcher.say({ type: "commit", handId, value: "0".repeat(64) });
+    phone("B").say({ type: "commit", handId: crypto.randomUUID(), value: "0".repeat(64) });
+    phone("B").say({ type: "commit", handId, value: "short" });
+    phone("B").say({ type: "commit", handId, value: await commitTo("11".repeat(32)) });
+    phone("B").say({ type: "commit", handId, value: await commitTo("22".repeat(32)) });
+    await until(() => phone("B").game.seal?.stage === "reveal");
+    phone("B").say({ type: "reveal", handId, value: "22".repeat(32) });
+    phone("B").say({ type: "reveal", handId, value: "11".repeat(32) });
+    await until(() => phone("A").game.cards !== null);
+    expect(phone("A").game.cards!.fair.values.B).toBe("11".repeat(32));
+    watcher.close();
+  });
+});
+
+describe("showdown", () => {
+  it("turns all-in hands face up, deals the board street by street, and gives the pot to the best hand", async () => {
+    await open("AB");
+    await deal();
+    await ok("A", { type: "raise", player: "A", to: 500 });
+    await ok("B", { type: "call", player: "B" });
+    const boards = [];
+    for (let i = 0; i < 4; i++) {
+      const { cards, state } = await now();
+      boards.push(cards!.board.length);
+      expect(Object.keys(cards!.shown).sort()).toEqual(["A", "B"]);
+      if (state.phase === "between") break;
+      await hurry();
+    }
+    expect(boards).toEqual([0, 3, 4, 5]);
+    const { state } = await now();
+    expect(state.phase).toBe("between");
+    expect(state.seats.reduce((n, s) => n + s.stack, 0)).toBe(1000);
+    expect(await secret()).toBeUndefined();
+    await until(() => phone("A").game.cards?.board.length === 5);
+    expect(await checkHand(phone("A").game.cards!.fair, phone("A").mine(), visibleTo(phone("A")))).toEqual({ ok: true, cards: 9 });
+  });
+
+  it("lets a beaten or unseen player show later, but only their real cards", async () => {
+    await open("ABC");
+    await deal();
+    const own = phone("C").game.cards!.mine!;
+    const theirs = phone("B").game.cards!.mine!;
+    expect((await send("C", { type: "show", cards: own })).error).toBe("not_now"); // not during the hand
+    await ok("A", { type: "fold", player: "A" });
+    await ok("B", { type: "fold", player: "B" });
+    expect(await secret()).toBeUndefined();
+    for (const cards of [theirs, [own[1]!, own[0]!], [{ ...own[0]!, card: own[0]!.card === "As" ? "Ad" : "As" }, own[1]!]]) {
+      expect((await send("C", { type: "show", cards })).error).toBe("bad_cards");
+    }
+    const after = await ok("C", { type: "show", cards: own });
+    expect(after.cards!.shown.C).toEqual(own);
+    expect((await send("C", { type: "show", cards: own })).error).toBe("not_now");
+  });
+});
+
+describe("secrecy", () => {
+  it("over many hands, no device is ever sent a card it may not see", async () => {
+    await open("ABCDE", "table-screen");
+    const watcher = new Device("W");
+    phones.set("W", watcher);
+    await watcher.open();
+    expect((await call("A", `/screens/${TOKEN}`, {})).status).toBe(200);
+    const screen = new Device(null);
+    await screen.open();
+    const devices = [...phones.values(), screen];
+
+    let seed = 11;
+    const rnd = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    /** The salt of every card ever dealt, and who has been allowed to see it. A salt cannot be guessed, so finding one means the card was sent. */
+    const cards = new Map<string, { card: string; allowed: Set<Device> }>();
+    let showdowns = 0;
+    let hidden = 0;
+
+    for (let hand = 0; hand < 25; hand++) {
+      const state = (await now()).state;
+      for (const s of state.seats) if (s.stack < 60) await ok(s.id, { type: "rebuy", player: s.id, amount: 500 });
+      const before = (await now()).state.handNumber;
+      await runInDurableObject(table(), (t: unknown) => (t as { recent: Map<string, unknown> }).recent.clear()); // robots tap faster than people may
+      await ok("ABCDE"[rnd(5)]!, { type: "deal" });
+      await until(() => phone("A").game.state.handNumber === before + 1, "next hand");
+      const { dealt } = (await secret())!;
+      for (const [player, two] of Object.entries(dealt!.holes)) for (const c of two) cards.set(c.salt, { card: c.card, allowed: new Set([phone(player)]) });
+      for (const c of dealt!.board) cards.set(c.salt, { card: c.card, allowed: new Set() });
+
+      for (let step = 0; step < 80; step++) {
+        const view = await now("ABCDE"[rnd(5)]!);
+        // What is public now may be known to everyone.
+        for (const c of [...view.cards!.board, ...Object.values(view.cards!.shown).flat()]) cards.get(c.salt)!.allowed = new Set(devices);
+        if (view.state.phase === "between") break;
+        if (view.state.phase === "showdown") {
+          await hurry();
+          continue;
+        }
+        if (rnd(12) === 0) {
+          const p = phone("ABCDE"[rnd(5)]!); // a refresh in the middle of the hand
+          p.close();
+          await p.open();
+        }
+        if (rnd(10) === 0) {
+          for (const who of ["W", "ABCDE"[rnd(5)]!]) {
+            await call(who, `/games/${id}/log`);
+            await send(who, { type: "raise", player: view.state.hand!.toAct!, to: 1 }); // refused, with the table as it stands
+            await send(who, { type: "claim", pot: 0, winners: [who] });
+          }
+        }
+        const o = options(view.state)!;
+        const r = rnd(10);
+        const command: TableCommand = o.raise && r < 2 ? { type: "raise", player: o.player, to: r === 0 ? o.raise.max : o.raise.min } : o.canCheck ? { type: "check", player: o.player } : { type: r > 7 ? "fold" : "call", player: o.player };
+        await ok(o.player, command);
+      }
+      const end = await now();
+      for (const c of [...end.cards!.board, ...Object.values(end.cards!.shown).flat()]) cards.get(c.salt)!.allowed = new Set(devices);
+      expect(end.state.phase).toBe("between");
+      if (Object.keys(end.cards!.shown).length > 1) showdowns++;
+    }
+
+    await new Promise((r) => setTimeout(r, 50));
+    for (const device of devices) {
+      const everything = device.received.join("\n");
+      for (const [salt, { card, allowed }] of cards) {
+        if (allowed.has(device)) continue;
+        hidden++;
+        if (everything.includes(salt)) throw new Error(`${device.who ?? "the screen"} was sent ${card}`);
+      }
+      // Cards only ever travel with their salt or inside a public log entry, so a bare hidden card has nowhere to hide.
+      expect(everything).not.toMatch(/"(holes|dealt"?:\{|sealed|secret)"/);
+    }
+    expect(showdowns).toBeGreaterThan(5);
+    expect(hidden).toBeGreaterThan(500);
+    screen.close();
+
+    // Nor may anything hidden rest in the log or in the finished hands.
+    await ok("A", { type: "end" });
+    const stored = [
+      ...(await inside((ctx) => ctx.storage.sql.exec<{ events: string }>("SELECT events FROM log").toArray().map((r) => r.events))),
+      ...(await env.DB.prepare("SELECT body FROM hands").all<{ body: string }>()).results.map((r) => r.body),
+    ].join("\n");
+    for (const [salt, { card, allowed }] of cards) if (allowed.size < devices.length && stored.includes(salt)) throw new Error(`${card} was stored`);
+    expect(await secret()).toBeUndefined();
+  }, 60_000);
+
+  it("a table screen needs a player's say-so, and learns nobody's cards", async () => {
+    await open("AB", "table-screen");
+    expect((await call("nobody", `/screens/${TOKEN}`)).game).toBeNull();
+    expect((await call("nobody", `/screens/${TOKEN}`, {})).status).toBe(401);
+    expect((await call("W", `/screens/${TOKEN}`, {})).status).toBe(404); // W is at no table
+    await call("B", `/screens/${TOKEN}`, {});
+    await deal();
+    const { game } = await call("nobody", `/screens/${TOKEN}`);
+    expect([game.id, game.cards!.mine, JSON.stringify(game).includes("@")]).toEqual([id, null, false]);
+  });
+});
+
+it("files every finished hand once, with its moves and the cards people saw", async () => {
+  await open("ABC");
+  for (let hand = 0; hand < 4; hand++) {
+    await deal();
+    for (;;) {
+      const { state } = await now();
+      if (state.phase !== "betting") break;
+      await ok(state.hand!.toAct!, { type: "fold", player: state.hand!.toAct! });
+    }
+  }
+  await ok("A", { type: "end" });
+  const { results } = await env.DB.prepare("SELECT number, body FROM hands ORDER BY number").all<{ number: number; body: string }>();
+  expect(results.map((r) => r.number)).toEqual([1, 2, 3, 4]);
+  const record = JSON.parse(results[0]!.body) as HandRecord;
+  expect(record).toMatchObject({ mode: "online", button: "A", seats: [{ id: "A", stack: 500 }, { id: "B", stack: 500 }, { id: "C", stack: 500 }] });
+  expect(record.events.map((e) => e.type)).toEqual(["dealt", "smallBlind", "bigBlind", "fold", "fold", "returned", "won"]);
+  expect(results[0]!.body.length).toBeLessThan(8000);
+});
+
+it("filed hands with real cards leave out what was undone", async () => {
+  await open("AB", "real-cards-own-phones");
+  await ok("A", { type: "deal" });
+  await ok("A", { type: "raise", player: "A", to: 60 });
+  await ok("A", { type: "undo" });
+  await ok("A", { type: "fold", player: "A" });
+  await ok("A", { type: "end" });
+  const { results } = await env.DB.prepare("SELECT body FROM hands").all<{ body: string }>();
+  expect(results).toHaveLength(1);
+  expect((JSON.parse(results[0]!.body) as HandRecord).events.map((e) => e.type)).toEqual(["dealt", "bigBlind", "smallBlind", "fold", "returned", "won"]);
+});
+
