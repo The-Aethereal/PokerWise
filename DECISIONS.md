@@ -67,3 +67,18 @@ Choices made where the brief was silent, newest phase last.
 - **Chat is kept to the last 50 messages** and deleted when the game ends. Watchers can read it but not write.
 - **A game without a single hand is not recorded** in the ledger.
 - **QR codes are drawn by `uqr`**, a small library without dependencies.
+
+## Phase 5
+
+- **The dealer and the checker are written separately** (`src/server/dealer.ts` and `src/cards/check.ts`), so a mistake in one shows up as a failed check. The checker uses only the browser's own SHA-256.
+- **Exact formats:** a sealed card is `SHA-256(hand|deck|position|card|salt)` with cards like `Th`; two neighbours combine as `SHA-256(left|right)`, and an odd one out moves up unchanged. Salts are 16 random bytes. The first bit of P picks the deck.
+- **Cards are dealt from the left of the button**, one round and then another.
+- **A phone that never sends its promise within 5 seconds is left out.** One that promises and then does not reveal causes a new deal without it. If people sit down or leave meanwhile, the deal also starts again.
+- **The table keeps only the cards this hand can use**, and deletes those too when the hand ends. To show cards afterwards, a player's phone sends them back with their proofs, and the table checks them.
+- **Undo does not exist when the app deals**, because cards that were seen cannot be unseen.
+- **At a showdown the last aggressor and every winner show automatically.** Others can choose to show until the next hand.
+- **When nobody can bet any more, hands turn face up** and the board follows, one street every 2.5 seconds.
+- **Any seated player can start the next hand** when the app deals.
+- **Win chances** are exact with one or two cards to come and otherwise estimated from 6,000 random boards, always on the viewer's own device.
+- **A table screen needs no sign-in.** It shows a random code, and a player at the table links it by scanning. That code opens only what everyone at the table sees, and is forgotten after two days.
+- **Finished hands** go to D1 as one record each, with only the cards everyone saw. The latest two stay with the table until undo can no longer reach them.

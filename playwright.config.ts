@@ -11,7 +11,7 @@ const at = (port: number) => ({ baseURL: `http://localhost:${port}`, browserName
 export default defineConfig({
   testDir: "tests/e2e",
   fullyParallel: true,
-  workers: 6,
+  workers: 5, // several tests open six browsers each
   timeout: 30_000,
   projects: [
     { name: "app", testIgnore: "ledger.spec.ts", use: at(8799) },
