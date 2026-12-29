@@ -122,7 +122,7 @@
   "privacy.back": "Rudi PokerWise",
   "privacy.stored.cards": "Karata zinazogawiwa na programu: karata zilizofichwa haziandikwi kamwe kwenye kumbukumbu na hufutwa mkono ukiisha. Mikono iliyokwisha hutunzwa na karata ambazo kila mtu aliziona tu.",
   "privacy.stored.stats": "Jinsi unavyocheza, ikihesabiwa kutoka mikono yako: mara ngapi unaingia, unapandisha, unaweka dau na kufuata. Wewe tu ndiye unayeona hadi ushiriki, isipokuwa tuzo ambazo kila mtu huona baada ya mchezo.",
-  "privacy.stored.voice": "Gumzo la sauti huenda moja kwa moja kati ya vifaa vya waliojiunga. Halirekodiwi kamwe na halipiti PokerWise. Vifaa vingine vilivyomo vinaweza kuona anwani yako ya intaneti, kama katika simu yoyote ya moja kwa moja.",
+  "privacy.stored.voice": "Gumzo la sauti huenda moja kwa moja kati ya vifaa vya waliojiunga. Halirekodiwi kamwe na halipiti PokerWise. Vifaa vingine vilivyomo vinaweza kuona anwani yako ya intaneti, kama katika simu yoyote ya moja kwa moja. Ili kupatana, vifaa huuliza seva ya Cloudflare, ambayo pia huona anwani hiyo. Kama tovuti hii ina kituo cha kupitishia kwa mitandao inayozuia simu za moja kwa moja, sauti iliyosimbwa inaweza kupita humo.",
 
   "theme.emerald": "Zumaridi ya usiku",
   "theme.velvet": "Mahameli ya kifalme",
@@ -518,7 +518,7 @@
   "debts.detailed": "Kwa kina",
   "debts.simplifiedHelp": "Muhula mzima kwa madeni machache iwezekanavyo. Wewe tu unaona chaguo hili.",
   "debts.detailedHelp": "Hukokotolewa mchezo kwa mchezo, kisha kujumlishwa kwa kila jozi. Wewe tu unaona chaguo hili.",
-  "debts.owes": "anadaiwa na",
+  "debts.row": "{from} anadaiwa na {to}",
   "debts.chips": "chipu {amount}",
   "debts.none": "Hakuna anayedaiwa na mtu yeyote.",
 

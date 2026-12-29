@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Link } from "wouter";
 import type { Me } from "../../shared/api";
 import { AVATARS, CARD_BACKS, NICKNAME_MAX, REPOSITORY_URL, THEMES, type Theme } from "../../shared/config";
@@ -125,22 +125,33 @@ function cleanedEquals(draft: string, saved: string | null): boolean {
 function Appearance({ me, onChange }: Props) {
   const t = useText();
   const [failed, setFailed] = useState(false);
+  // Quick changes add up, and are saved one after another, so the last choice is the one that stays.
+  const wanted = useRef(me);
+  const saving = useRef<Promise<unknown>>(Promise.resolve());
 
   async function save(changes: { theme: Theme } | { language: string } | { avatar: number } | { cardBack: number }) {
     setFailed(false);
-    const next = { ...me, ...changes };
+    wanted.current = { ...me, ...wanted.current, nickname: me.nickname, shareStyle: me.shareStyle, ...changes };
+    const next = wanted.current;
     const show = async (who: Me) => {
       applyTheme(who.theme);
       applyBack(who.cardBack);
       await setLanguage(who.language);
-      onChange(who);
+      if (who === wanted.current) onChange(who);
+    };
+    const keep = (what: Parameters<typeof saveMe>[0]) => {
+      const done = saving.current.then(() => saveMe(what));
+      saving.current = done.catch(() => {});
+      return done;
     };
     try {
-      await show(next); // at once, then saved in the background
-      await saveMe(changes);
+      await Promise.all([show(next), keep(changes)]); // seen at once, and saved in the order of the taps
     } catch {
       setFailed(true);
-      await show(me);
+      if (next !== wanted.current) return; // a later choice has taken over
+      wanted.current = me;
+      const before = Object.fromEntries(Object.keys(changes).map((key) => [key, me[key as keyof Me]]));
+      await Promise.allSettled([show(me), keep(before)]);
     }
   }
 

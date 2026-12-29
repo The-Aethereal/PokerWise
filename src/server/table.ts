@@ -290,7 +290,17 @@ export class Table extends DurableObject<PokerWiseEnv> {
     const saved = this.load();
     if (!saved.voice || !isSeated(saved, player) || saved.state.phase === "ended") return;
     if (message.type === "voice") {
-      socket.serializeAttachment({ ...attachmentOf(socket), at: Date.now(), voice: message.on ? { muted: message.muted } : null });
+      const { voice } = attachmentOf(socket);
+      if (message.on ? voice?.muted === message.muted : !voice) return; // nothing new to tell anyone
+      if (message.on) {
+        try {
+          this.slowDown(player, "talk", 20); // leaving is never refused
+        } catch {
+          return;
+        }
+        for (const old of this.ctx.getWebSockets(player)) if (old !== socket) setVoice(old, null);
+      }
+      setVoice(socket, message.on ? { muted: message.muted, since: voice?.since ?? Date.now() } : null);
       this.showVoice();
       return;
     }
@@ -303,16 +313,33 @@ export class Table extends DurableObject<PokerWiseEnv> {
     for (const other of this.ctx.getWebSockets(message.to)) if (attachmentOf(other).voice) send(other, { type: "voiceSignal", from: player, signal: message.signal });
   }
 
+  /** Whoever loses their seat, or whose game ends, stops hearing the others at once. */
+  private endVoice(saved: Saved): void {
+    let changed = false;
+    for (const socket of this.ctx.getWebSockets()) {
+      const { player, voice } = attachmentOf(socket);
+      if (!voice || player === null || (saved.state.phase !== "ended" && isSeated(saved, player))) continue;
+      setVoice(socket, null);
+      changed = true;
+    }
+    if (changed) this.showVoice();
+  }
+
   private showVoice(except?: WebSocket): void {
     const members = new Map<string, VoiceMember>();
     for (const socket of this.ctx.getWebSockets()) {
       const { player, voice } = attachmentOf(socket);
-      if (socket !== except && player !== null && voice) members.set(player, { id: player, muted: voice.muted });
+      if (socket !== except && player !== null && voice) members.set(player, { id: player, ...voice });
     }
     for (const socket of this.ctx.getWebSockets()) if (attachmentOf(socket).player !== null) send(socket, { type: "voice", members: [...members.values()] });
   }
 
   override async webSocketClose(socket: WebSocket): Promise<void> {
+    try {
+      socket.close(1000, "bye"); // without an answer, the browser waits for one before it connects again
+    } catch {
+      // The other side is gone already.
+    }
     await this.lost(socket);
   }
 
@@ -1011,7 +1038,7 @@ export class Table extends DurableObject<PokerWiseEnv> {
     return this.ctx.storage.sql.exec<{ seq: number; at: number; by: string; text: string }>("SELECT seq, at, by, text FROM chat ORDER BY seq").toArray();
   }
 
-  private slowDown(player: string, what: "chat" | "move" | "nudged" | "thrown" | "voice", most: number): void {
+  private slowDown(player: string, what: "chat" | "move" | "nudged" | "thrown" | "voice" | "talk", most: number): void {
     const key = `${what} ${player}`;
     const now = Date.now();
     const recent = (this.recent.get(key) ?? []).filter((at) => now - at < 10_000);
@@ -1039,6 +1066,7 @@ export class Table extends DurableObject<PokerWiseEnv> {
       if (events.length > 0) this.ctx.storage.sql.exec("INSERT INTO log (at, by, events) VALUES (?, ?, ?)", Date.now(), by, JSON.stringify(events));
       if (saved.state.phase === "ended") this.ctx.storage.sql.exec("DELETE FROM chat"); // talk stays at the table
     });
+    if (saved.voice) this.endVoice(saved);
   }
 }
 
@@ -1054,7 +1082,8 @@ function send(socket: WebSocket, message: LiveMessage): void {
 
 const levelOf = ({ minutes, banked, since }: Clock) => Math.floor((banked + (since === null ? 0 : Date.now() - since)) / (minutes * 60_000));
 const isLive = (mode: TableMode) => mode !== "real-cards-one-phone";
-const attachmentOf = (socket: WebSocket) => socket.deserializeAttachment() as { player: string | null; at: number; voice?: { muted: boolean } | null };
+const attachmentOf = (socket: WebSocket) => socket.deserializeAttachment() as { player: string | null; at: number; voice?: { muted: boolean; since: number } | null };
+const setVoice = (socket: WebSocket, voice: { muted: boolean; since: number } | null) => socket.serializeAttachment({ ...attachmentOf(socket), voice });
 
 function parseJSON(text: string): unknown {
   try {

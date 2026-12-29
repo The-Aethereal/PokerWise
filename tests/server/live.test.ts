@@ -4,7 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../src/server/app";
 import { signIn } from "../../src/server/accounts";
 import { WAIT } from "../../src/shared/config";
-import type { ChatMessage, GameView, LiveMessage, LogEntry, TableCommand, TableView } from "../../src/shared/games";
+import type { ChatMessage, GameView, LiveMessage, LogEntry, TableCommand, TableView, VoiceMember } from "../../src/shared/games";
 
 const env = rawEnv as unknown as PokerWiseEnv & { TEST_MIGRATIONS: D1Migration[] };
 const ORIGIN = "https://pokerwise.test";
@@ -51,6 +51,12 @@ class Phone {
     await settled(() => this.game !== undefined);
     return 101;
   }
+  say(message: unknown) {
+    this.#socket.send(JSON.stringify(message));
+  }
+  heard = () => this.received.map((m) => JSON.parse(m) as LiveMessage);
+  /** Who this phone was last told is in voice chat. */
+  talking = () => (this.heard().findLast((m) => m.type === "voice") as { members: VoiceMember[] } | undefined)?.members.map((m) => m.id).sort().join("") ?? "";
   close() {
     this.#socket.close(1000, "bye");
   }
@@ -83,9 +89,9 @@ const later = (ms: number) =>
   });
 const events = async () => (await call("A", `/games/${id}/log`)).entries.flatMap((e) => e.events);
 
-async function open(letters: string) {
+async function open(letters: string, online = false) {
   phones = {};
-  const body = { mode: "real-cards-own-phones", players: [letters[0]], firstDealer: letters[0], buyIn: 500, blinds: { smallBlind: 10, bigBlind: 20, ante: 0 }, place: "", tournament: null, straddles: false, twice: false, voice: false };
+  const body = { mode: online ? "online" : "real-cards-own-phones", players: [letters[0]], firstDealer: letters[0], buyIn: 500, blinds: { smallBlind: 10, bigBlind: 20, ante: 0 }, place: "", tournament: null, straddles: false, twice: false, voice: online };
   ({ id } = (await call(letters[0]!, "/games", body)).game);
   for (const [i, who] of [...letters].entries()) {
     phones[who] = new Phone(who, id);
@@ -412,6 +418,53 @@ describe("the host", () => {
     await ok("B", { type: "ballot", vote: vote!.id, yes: true });
     const { operatorId } = await ok("C", { type: "ballot", vote: vote!.id, yes: true });
     expect(operatorId).toBe("B");
+  });
+});
+
+describe("voice chat", () => {
+  const on = { type: "voice", on: true, muted: false };
+  const signal = (to: string) => ({ type: "voiceSignal", to, signal: { candidate: { candidate: "x", sdpMid: null, sdpMLineIndex: null, usernameFragment: null } } });
+  const signals = (who: string) => phones[who]!.heard().filter((m) => m.type === "voiceSignal").length;
+
+  it("is for seated players only, and stops at once for someone voted out", async () => {
+    await open("ABC", true);
+    phones.D = new Phone("D", id); // only watching
+    await phones.D.open();
+    for (const who of "ABCD") phones[who]!.say(on);
+    await settled(() => phones.A!.talking() === "ABC" && phones.D!.talking() === "ABC");
+    phones.D.say(signal("A"));
+    phones.A!.say(signal("D"));
+    phones.B!.say(signal("A"));
+    await settled(() => signals("A") === 1);
+    expect(signals("D")).toBe(0);
+
+    const { vote } = await ok("A", { type: "startVote", kind: "kick", player: "C" });
+    await ok("B", { type: "ballot", vote: vote!.id, yes: true });
+    await settled(() => phones.A!.talking() === "AB" && phones.C!.talking() === "AB");
+    phones.C!.say(on);
+    phones.C!.say(signal("A"));
+    phones.A!.say(signal("C"));
+    phones.B!.say(signal("A"));
+    await settled(() => signals("A") === 2);
+    expect(signals("C")).toBe(0);
+    expect(phones.A!.talking()).toBe("AB");
+  });
+
+  it("ends with the game", async () => {
+    await open("AB", true);
+    phones.A!.say(on);
+    phones.B!.say(on);
+    await settled(() => phones.B!.talking() === "AB");
+    await ok("A", { type: "end" });
+    await settled(() => phones.B!.talking() === "");
+  });
+
+  it("ignores a flood of muting, but never refuses to let someone leave", async () => {
+    await open("AB", true);
+    for (let i = 0; i < 300; i++) phones.A!.say({ ...on, muted: i % 2 === 0 });
+    phones.A!.say({ type: "voice", on: false, muted: true });
+    await settled(() => phones.B!.heard().filter((m) => m.type === "voice").length > 5 && phones.B!.talking() === "");
+    expect(phones.B!.heard().filter((m) => m.type === "voice").length).toBeLessThan(30);
   });
 });
 

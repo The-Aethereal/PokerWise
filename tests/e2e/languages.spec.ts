@@ -70,6 +70,8 @@ for (const [i, code] of CODES.entries()) {
         [path, JSON.stringify(body), method],
       );
     await send("/api/me", { language: code }, "PATCH");
+    const uuid = crypto.randomUUID();
+    await send("/api/ledger", { type: "record", game: uuid, place: "", players: ids.map((id, n) => ({ id, boughtIn: 1000, stack: [2500, 500, 0][n] })) });
 
     for (const [path, name] of [["/", "play"], ["/new", "new"], ["/new?place=together", "have"], ["/new/setup", "setup"], ["/new/table?mode=online", "open"], ["/new/record", "record"], ["/help", "help"], ["/you", "you"], ["/ledger", "ledger"], ["/ledger/debts", "debts"], ["/ledger/check", "check"], ["/ledger/history", "history"], ["/ledger/leaders", "leaders"], ["/practice", "practice"]] as const) {
       await page.goto(path);
@@ -92,9 +94,7 @@ for (const [i, code] of CODES.entries()) {
     await page.locator(".plate").first().waitFor();
     for (let n = 0; n < 2; n++) await page.getByRole("button", { name: words["act.fold"]!, exact: true }).click({ timeout: 3000 }).catch(() => {});
 
-    // A finished game, its picture and an objection.
-    const uuid = crypto.randomUUID();
-    await send("/api/ledger", { type: "record", game: uuid, place: "", players: ids.map((id, n) => ({ id, boughtIn: 1000, stack: [2500, 500, 0][n] })) });
+    // A finished game and its picture.
     await page.goto("/ledger/games");
     await page.locator("a[href^='/ledger/game/']").first().click();
     await page.locator("canvas").waitFor();
@@ -104,3 +104,28 @@ for (const [i, code] of CODES.entries()) {
     expect([...new Set(seen)]).toEqual([]);
   });
 }
+
+test("the last language chosen wins, even when an earlier one arrives later", async ({ page }) => {
+  await signInAs(page, 85);
+  await page.goto("/you");
+  await page.route(/assets\/hi-.*\.js/, async (route) => {
+    await new Promise((go) => setTimeout(go, 1500));
+    await route.continue();
+  });
+  const late = page.waitForResponse(/assets\/hi-.*\.js/);
+  const menu = page.locator("select").first();
+  await menu.selectOption("hi");
+  await menu.selectOption("en");
+  await late;
+  await expect.poll(() => page.evaluate(async () => ((await (await fetch("/api/me")).json()) as { user: { language: string } }).user.language)).toBe("en");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("You");
+});
+
+test("a language that cannot be fetched leaves the site working in English", async ({ page }) => {
+  await signInAs(page, 86);
+  await page.evaluate(() => fetch("/api/me", { method: "PATCH", body: JSON.stringify({ language: "fr" }) }));
+  await page.route(/assets\/fr-.*\.js/, (route) => route.abort());
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: /^Hello/ })).toBeVisible();
+});

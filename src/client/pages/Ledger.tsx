@@ -149,9 +149,22 @@ function Debts({ semester }: { semester: Semester }) {
           <li key={`${d.from.id} ${d.to.id}`}>
             <Link className="ledger-row" href={`/ledger/debt/${encodeURIComponent(d.from.id)}/${encodeURIComponent(d.to.id)}?s=${semester.seq}&v=${view}`}>
               <span className="debt">
-                <Who person={d.from} />
-                <span className="debt-word">{t("debts.owes")}</span>
-                <Who person={d.to} />
+                {/* Languages put "owes" in different places, so the sentence decides the order. */}
+                {t("debts.row", { from: "<from>", to: "<to>" })
+                  .split(/(<from>|<to>)/)
+                  .map((part) => part.trim())
+                  .filter(Boolean)
+                  .map((part) =>
+                    part === "<from>" ? (
+                      <Who key={part} person={d.from} />
+                    ) : part === "<to>" ? (
+                      <Who key={part} person={d.to} />
+                    ) : (
+                      <span key={part} className="debt-word">
+                        {part}
+                      </span>
+                    ),
+                  )}
               </span>
               <span className="amount">{t("debts.chips", { amount: d.amount })}</span>
             </Link>

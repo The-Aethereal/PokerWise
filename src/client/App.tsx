@@ -77,7 +77,7 @@ export function App() {
       if (user) {
         applyTheme(user.theme);
         applyBack(user.cardBack);
-        await setLanguage(user.language);
+        await setLanguage(user.language).catch(() => {}); // English is better than no table
         const back = takeReturnPath();
         if (back) navigate(back, { replace: true });
       }

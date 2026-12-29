@@ -112,7 +112,7 @@ Choices made where the brief was silent, newest phase last.
 ## Phase 8
 
 - **Voice goes directly between browsers** (WebRTC, everyone to everyone), so it costs nothing and nobody can record it on the way. The table only introduces the browsers to each other. It is offered at online tables and is off when everyone sits in one room.
-- **Public STUN servers from Cloudflare and Google** help browsers find each other. A TURN relay is optional and set with secrets.
+- **Cloudflare's public STUN server** helps browsers find each other. A TURN relay is optional and set with secrets.
 - **Translations were made by machine**, and the language menu says so. The table words (call, raise, fold, check, all-in) stay recognisable in every language, because that is what people say aloud.
 - **Haryanvi was adapted from the Hindi by rules**, as it has no fixed spelling. Browsers do not know it either, so its dates and numbers follow Hindi.
 - **Every language shows the digits 0 to 9**, as printed on cards and chips and used for typing amounts.

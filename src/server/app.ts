@@ -190,7 +190,7 @@ export function createApp(fetcher: Fetch = (url, init) => fetch(url, init)): Hon
     signedIn(c, async () => {
       const { TURN_URL: urls, TURN_USERNAME: username, TURN_CREDENTIAL: credential } = c.env;
       const relay = urls && username && credential ? [{ urls, username, credential }] : [];
-      return c.json({ iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }, { urls: "stun:stun.l.google.com:19302" }, ...relay] });
+      return c.json({ iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }, ...relay] });
     }),
   );
   app.get("/api/games/:id/log", (c) =>

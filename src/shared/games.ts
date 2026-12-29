@@ -91,6 +91,8 @@ export type VoiceSignal = Extract<VoiceMessage, { type: "voiceSignal" }>["signal
 
 export interface VoiceMember {
   id: string;
+  /** When this connection joined. A new number means everyone has to connect to them afresh. */
+  since: number;
   muted: boolean;
 }
 

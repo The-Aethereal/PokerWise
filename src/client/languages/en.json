@@ -122,7 +122,7 @@
   "privacy.back": "Back to PokerWise",
   "privacy.stored.cards": "Cards the app deals: hidden cards are never written to a log and are deleted when the hand ends. Finished hands are kept with only the cards everyone saw.",
   "privacy.stored.stats": "How you play, counted from your hands: how often you join, raise, bet and call. Only you see it unless you share it, apart from the awards everyone sees after a game.",
-  "privacy.stored.voice": "Voice chat goes directly between the devices of those who join. It is never recorded and doesn’t pass through PokerWise. The other devices in it can see your internet address, as in any direct call.",
+  "privacy.stored.voice": "Voice chat goes directly between the devices of those who join. It is never recorded and doesn’t pass through PokerWise. The other devices in it can see your internet address, as in any direct call. To find each other, they ask a Cloudflare server, which sees that address too. If this site has a relay for networks that block direct calls, the encrypted sound can pass through it.",
 
   "theme.emerald": "Midnight emerald",
   "theme.velvet": "Royal velvet",
@@ -518,7 +518,7 @@
   "debts.detailed": "Detailed",
   "debts.simplifiedHelp": "The whole semester in as few debts as possible. Only you see this choice.",
   "debts.detailedHelp": "Worked out game by game, then added up for each pair. Only you see this choice.",
-  "debts.owes": "owes",
+  "debts.row": "{from} owes {to}",
   "debts.chips": "{amount} chips",
   "debts.none": "Nobody owes anybody anything.",
 

@@ -16,10 +16,22 @@ let current: Texts = english;
 let currentCode: string = DEFAULT_LANGUAGE;
 const listeners = new Set<() => void>();
 
+let request = 0;
+
+/** The latest choice wins, however slowly the files arrive. If one cannot be fetched, it is tried once more a little later. */
 export async function setLanguage(code: string): Promise<void> {
+  const mine = ++request;
   if (code === currentCode) return;
   const load = files[`./languages/${code}.json`];
-  current = load ? await load() : english;
+  let texts: Texts = english;
+  try {
+    if (load) texts = await load();
+  } catch (error) {
+    setTimeout(() => mine === request && void setLanguage(code).catch(() => {}), 15_000);
+    throw error;
+  }
+  if (mine !== request) return;
+  current = texts;
   currentCode = load ? code : DEFAULT_LANGUAGE;
   document.documentElement.lang = currentCode;
   await useScript(currentCode);

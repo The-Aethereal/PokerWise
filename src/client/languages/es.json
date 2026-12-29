@@ -122,7 +122,7 @@
   "privacy.back": "Volver a PokerWise",
   "privacy.stored.cards": "Cartas que reparte la aplicación: las cartas ocultas nunca se escriben en un historial y se borran al acabar la mano. Las manos terminadas se guardan solo con las cartas que todos vieron.",
   "privacy.stored.stats": "Cómo juegas, contado a partir de tus manos: cuánto entras, subes, apuestas e igualas. Solo lo ves tú, salvo que lo compartas, aparte de los premios que todos ven tras una partida.",
-  "privacy.stored.voice": "El chat de voz va directamente entre los dispositivos de quienes se unen. Nunca se graba ni pasa por PokerWise. Los otros dispositivos pueden ver tu dirección de internet, como en cualquier llamada directa.",
+  "privacy.stored.voice": "El chat de voz va directamente entre los dispositivos de quienes se unen. Nunca se graba ni pasa por PokerWise. Los otros dispositivos pueden ver tu dirección de internet, como en cualquier llamada directa. Para encontrarse, preguntan a un servidor de Cloudflare, que también ve esa dirección. Si este sitio tiene un relé para redes que bloquean llamadas directas, el sonido cifrado puede pasar por él.",
 
   "theme.emerald": "Esmeralda de medianoche",
   "theme.velvet": "Terciopelo real",
@@ -518,7 +518,7 @@
   "debts.detailed": "Detallado",
   "debts.simplifiedHelp": "Todo el semestre con las menos deudas posibles. Solo tú ves esta elección.",
   "debts.detailedHelp": "Calculado partida a partida y sumado por parejas. Solo tú ves esta elección.",
-  "debts.owes": "debe a",
+  "debts.row": "{from} debe a {to}",
   "debts.chips": "{amount} fichas",
   "debts.none": "Nadie debe nada a nadie.",
 

@@ -1,10 +1,13 @@
+import { useState } from "react";
 import type { GameView, VoiceMember } from "../../shared/games";
+import { CloseIcon } from "../art/icons";
 import { useText } from "../i18n";
 import type { Voice } from "./voice";
 
 /** Joining by choice, muted at first, and clear about who cannot be reached. */
 export function VoiceBar({ voice, members, game }: { voice: Voice; members: VoiceMember[]; game: GameView }) {
   const t = useText();
+  const [all, setAll] = useState(false);
   const name = (id: string) => game.names[id]?.realName ?? "";
   const { state, muted, unreachable } = voice;
   if (state !== "on") {
@@ -23,13 +26,16 @@ export function VoiceBar({ voice, members, game }: { voice: Voice; members: Voic
   }
   return (
     <div className="voice-bar on">
-      <p>{members.length > 1 ? t("voice.with", { names: members.map((m) => t(m.muted ? "voice.mutedName" : "voice.openName", { name: name(m.id) })).join(", ") }) : t("voice.alone")}</p>
-      <div className="button-row">
+      <div className="voice-row">
         <button className={muted ? "button" : "button quiet"} type="button" aria-pressed={muted} onClick={voice.toggleMute}>
           {t(muted ? "voice.unmute" : "voice.mute")}
         </button>
-        <button className="button quiet" type="button" onClick={voice.leave}>
-          {t("voice.leave")}
+        {/* One line, so the table stays in view. A tap shows everyone. */}
+        <button className={all ? "voice-names all" : "voice-names"} type="button" aria-expanded={all} onClick={() => setAll(!all)}>
+          {members.length > 1 ? t("voice.with", { names: members.map((m) => t(m.muted ? "voice.mutedName" : "voice.openName", { name: name(m.id) })).join(", ") }) : t("voice.alone")}
+        </button>
+        <button className="icon-button" type="button" aria-label={t("voice.leave")} onClick={voice.leave}>
+          <CloseIcon />
         </button>
       </div>
       {unreachable.length > 0 && (

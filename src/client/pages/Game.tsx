@@ -36,7 +36,8 @@ export function Game({ id, me }: { id: string; me: Me }) {
   const running = control !== null && control.game.state.phase !== "ended";
   const own = control !== null && control.game.mode !== "real-cards-one-phone";
   const play = useFairPlay(control, me.id);
-  const voice = useVoice(control, me.id);
+  const seated = control !== null && control.game.state.seats.some((s) => s.id === me.id && !s.left);
+  const voice = useVoice(control, me.id, running && seated && control.game.voice);
   useScreenAwake(running && (own || control.game.operatorId === me.id));
   useNudge(control);
   useTableSounds(control?.game ?? null, me.id);
