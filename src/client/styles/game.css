@@ -281,7 +281,9 @@ section.setup-column { gap: 12px; }
 
 /* On a narrow phone the label makes way, but screen readers still hear it. */
 @media (max-width: 479px) {
-  .bar-button:has(.roomy) { padding: 0 10px; }
+  .game-bar { gap: 0; }
+  .game-bar h1 { font-size: 1.125rem; }
+  .bar-button { padding: 0 10px; }
   .roomy { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
-.game-bar h1 { min-width: 0; }
+.game-bar, .game-bar h1 { min-width: 0; }

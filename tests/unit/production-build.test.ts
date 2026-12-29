@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -27,4 +28,22 @@ it("leaves the fake-player login out of the production build", () => {
 it("would notice the fake-player login if it were there", () => {
   const code = workerCode("--define", "__TEST_LOGIN__:true");
   for (const mark of MARKS) expect(code).toContain(mark);
+});
+
+it("keeps the first download small, and out of it every language but English", () => {
+  const out = mkdtempSync(join(tmpdir(), "pokerwise-site-"));
+  try {
+    execFileSync("npx", ["vite", "build", "--outDir", out, "--logLevel", "error"], { stdio: "pipe", env: { ...process.env, NODE_ENV: "production" } });
+    const page = readFileSync(join(out, "index.html"), "utf8");
+    const first = [...page.matchAll(/(?:src|href)="\/(assets\/[^"]+\.js)"/g)].map(([, file]) => readFileSync(join(out, file!), "utf8")).join("\n");
+    expect(first).toContain("Skip to content");
+    for (const language of readdirSync("src/client/languages").filter((f) => f !== "en.json")) {
+      const texts = JSON.parse(readFileSync(join("src/client/languages", language), "utf8")) as Record<string, string>;
+      expect(first, language).not.toContain(texts["welcome.title"]);
+      expect(first, language).toContain(texts.languageName);
+    }
+    expect(gzipSync(first).length).toBeLessThan(150_000);
+  } finally {
+    rmSync(out, { recursive: true });
+  }
 });

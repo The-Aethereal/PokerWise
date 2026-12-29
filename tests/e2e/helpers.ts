@@ -55,6 +55,9 @@ export async function problems(page: Page): Promise<string[]> {
       if (worst < (large ? 3 : 4.5)) found.push(`"${text}" has contrast ${worst.toFixed(2)}`);
       if (el.matches("input, select") && ratio(rgba(style.borderTopColor), behind(el.parentElement!)[0]!) < 3) found.push(`${el.id} border is too faint`);
     }
+    for (const font of ["Instrument Sans Variable", "Young Serif"]) {
+      if (![document.body, ...document.querySelectorAll("h1")].some((el) => getComputedStyle(el).fontFamily.includes(font))) found.push(`${font} is not in use`);
+    }
     if (checked < 4) found.push(`only ${checked} texts were checked`);
 
     if (document.documentElement.scrollWidth > innerWidth) found.push(`page is ${document.documentElement.scrollWidth}px wide`);

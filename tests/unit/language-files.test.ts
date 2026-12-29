@@ -24,6 +24,12 @@ it("links poker words only to entries that exist, in every language", () => {
   }
 });
 
+it.each(readdirSync(LANGUAGES))("%s is complete and has no currency symbols", (file) => {
+  const texts = read(file);
+  expect(Object.keys(english).filter((key) => !texts[key]?.trim())).toEqual([]);
+  for (const [key, text] of Object.entries(texts)) expect(text, key).not.toMatch(/\p{Sc}/u);
+});
+
 it("uses no currency symbols or money words", () => {
   for (const [key, text] of Object.entries(english)) {
     expect(text, key).not.toMatch(/[\p{Sc}]|\b(money|cash|pay|paid|payment|rupees?|deposit|withdraw|settle|gambl\w*)\b/iu);

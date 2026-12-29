@@ -45,9 +45,9 @@
 }
 
 :root {
-  /* --script is set by fonts.ts for languages that need another alphabet. */
-  --display: "Young Serif", var(--script,), "Iowan Old Style", Georgia, serif;
-  --body: "Instrument Sans Variable", var(--script,), system-ui, sans-serif;
+  /* --script is set by fonts.ts for languages that need another alphabet. An empty slot would make the whole list invalid. */
+  --display: "Young Serif", var(--script, "Young Serif"), "Iowan Old Style", Georgia, serif;
+  --body: "Instrument Sans Variable", var(--script, "Instrument Sans Variable"), system-ui, sans-serif;
   --tap: 48px;
   --gap: 16px;
 }

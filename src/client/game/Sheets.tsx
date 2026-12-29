@@ -4,7 +4,7 @@ import { apply, MAX_PLAYERS, readyPlayers } from "../../engine/engine";
 import { loadLog, loadMembers } from "../api";
 import { cardName } from "../art/Cards";
 import { Names } from "../art/Names";
-import { currentLanguage, useText, type TextKey } from "../i18n";
+import { showDate, useText, type TextKey } from "../i18n";
 import { NumberField } from "../NumberField";
 import { Sheet } from "../Sheet";
 import { Net } from "./Results";
@@ -199,7 +199,6 @@ export function LogSheet({ control, onClose }: Props) {
   useEffect(() => {
     loadLog(id).then(setEntries, () => setFailed(true));
   }, [id, version]);
-  const time = new Intl.DateTimeFormat(currentLanguage(), { hour: "numeric", minute: "2-digit" });
   return (
     <Sheet title={t("menu.log")} onClose={onClose}>
       <p className="help">{t("log.help")}</p>
@@ -208,7 +207,7 @@ export function LogSheet({ control, onClose }: Props) {
       <ol className="log">
         {entries?.map((entry) => (
           <li key={entry.seq}>
-            <time dateTime={new Date(entry.at).toISOString()}>{time.format(entry.at)}</time>
+            <time dateTime={new Date(entry.at).toISOString()}>{showDate(entry.at, { hour: "numeric", minute: "2-digit" })}</time>
             <span>
               {entry.events.map((event, i) => (
                 <span key={i} className={NOTABLE.has(event.type) ? "log-line notable" : "log-line"}>

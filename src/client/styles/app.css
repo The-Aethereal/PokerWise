@@ -147,5 +147,7 @@ input[aria-invalid="true"] { border-color: var(--problem); }
 
 /* Scripts with marks above and below the letters need more room between lines. */
 .tall-script h1, .tall-script h2, .tall-script .choice-text, .tall-script .your-turn { line-height: 1.4; }
+:lang(ja) button, :lang(ja) .button { word-break: keep-all; }
+:lang(ja) .sizes button { padding-inline: 2px; font-size: 0.8125rem; }
 .tall-script .plate { line-height: 1.35; }
 .tall-script .plate-name { line-height: 1.5; }

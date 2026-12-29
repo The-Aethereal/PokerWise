@@ -8,10 +8,9 @@ type Texts = Partial<Record<TextKey, string>>;
 
 // Every file in languages/ is a language. Adding one needs no other change.
 const files = import.meta.glob<Texts>(["./languages/*.json", "!./languages/en.json"], { import: "default" });
-const names = import.meta.glob<string>("./languages/*.json", { import: "languageName", eager: true });
-const codeOf = (path: string) => path.slice("./languages/".length, -".json".length);
+declare const __LANGUAGES__: { code: string; name: string }[];
 
-export const LANGUAGES = Object.entries(names).map(([path, name]) => ({ code: codeOf(path), name }));
+export const LANGUAGES = __LANGUAGES__;
 
 let current: Texts = english;
 let currentCode: string = DEFAULT_LANGUAGE;
@@ -37,9 +36,19 @@ export function translate(key: TextKey, values: Record<string, string | number> 
 
 export const currentLanguage = () => currentCode;
 
+/**
+ * For numbers and dates. Browsers do not know Haryanvi, so it borrows Hindi, and every language uses the
+ * digits printed on the chips and cards, because amounts are typed with those too.
+ */
+const locale = () => `${currentCode === "bgc" ? "hi" : currentCode}-u-nu-latn`;
+
 /** Whole numbers the way the reader's language writes them. */
-export const chips = (n: number) => new Intl.NumberFormat(currentCode).format(n);
-export const signed = (n: number) => new Intl.NumberFormat(currentCode, { signDisplay: "exceptZero" }).format(n);
+export const chips = (n: number) => new Intl.NumberFormat(locale()).format(n);
+export const signed = (n: number) => new Intl.NumberFormat(locale(), { signDisplay: "exceptZero" }).format(n);
+
+/** Dates and times. English here is written the Indian way: day before month. */
+export const showDate = (at: number, options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat(currentCode === "en" ? "en-IN" : locale(), options).format(at);
 
 /** Re-renders the component when the language changes. */
 export function useText(): typeof translate {

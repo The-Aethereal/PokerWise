@@ -33,10 +33,7 @@ export function ShareImage({ game, semester, hash }: { game: Game; semester: str
     const paint = async () => {
       // Canvas text does not wait for fonts by itself.
       const { display, body } = fonts();
-      const words = `${title}${t("net.player")}${t("net.bought")}${t("game.corrected")}`;
-      await Promise.all([`400 48px ${display}`, `400 32px ${body}`, `700 32px ${body}`].map((f) => document.fonts.load(f, words))).catch(() => {});
-      if (!current || !canvas.current) return;
-      draw(canvas.current, {
+      const picture: Picture = {
         title,
         semester,
         rows: game.players.map((p) => ({ name: p.name, bought: p.boughtIn, final: p.stack })),
@@ -45,7 +42,12 @@ export function ShareImage({ game, semester, hash }: { game: Game; semester: str
         entry: t("game.entry", { number: game.latest }),
         code: fingerprint(hash),
         awards: (summary?.awards ?? []).slice(0, 4).map((a) => awardLine(t, a, data?.names[a.player]?.realName ?? "")),
-      });
+      };
+      // Some fonts arrive in pieces, each holding only certain letters, so every word drawn is named here.
+      const words = JSON.stringify(picture);
+      await Promise.all([`400 48px ${display}`, `400 32px ${body}`, `700 32px ${body}`].map((f) => document.fonts.load(f, words))).catch(() => {});
+      if (!current || !canvas.current) return;
+      draw(canvas.current, picture);
       canvas.current.toBlob((blob) => current && blob && setFile(new File([blob], `${BRAND}-${game.latest}.png`, { type: "image/png" })), "image/png");
     };
     void paint();
