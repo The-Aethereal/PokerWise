@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, Route, Switch, useLocation } from "wouter";
+import { navigate } from "wouter/use-browser-location";
 import type { Me } from "../shared/api";
 import { loadMe } from "./api";
 import { setLanguage, useText } from "./i18n";
@@ -10,16 +11,39 @@ import { GamePage } from "./ledger/GamePage";
 import { HistoryPage } from "./ledger/HistoryPage";
 import { DebtPage, PlayerPage } from "./ledger/People";
 import { LedgerProvider } from "./ledger/store";
+import { Join } from "./pages/Join";
 import { Ledger } from "./pages/Ledger";
 import { NewGame } from "./pages/NewGame";
+import { OpenTable } from "./pages/OpenTable";
 import { Play } from "./pages/Play";
 import { Privacy } from "./pages/Privacy";
 import { Record } from "./pages/Record";
 import { Setup } from "./pages/Setup";
 import { Welcome } from "./pages/Welcome";
 import { You } from "./pages/You";
-import { Shell, Wordmark } from "./Shell";
+import { Boundary, Shell, Wordmark } from "./Shell";
 import { applyTheme } from "./theme";
+
+const RETURN = "pokerwise.return";
+
+/** Signing in goes through Google and ends on the first page. Someone who came by an invitation should still end up at the table. */
+function keepReturnPath(path: string): void {
+  try {
+    if (/^\/(join|game)\/[\w-]+$/.test(path)) sessionStorage.setItem(RETURN, path);
+  } catch {
+    // Storage is blocked. They can open the link again.
+  }
+}
+
+function takeReturnPath(): string | null {
+  try {
+    const path = sessionStorage.getItem(RETURN);
+    sessionStorage.removeItem(RETURN);
+    return path;
+  } catch {
+    return null;
+  }
+}
 
 type State = { status: "loading" } | { status: "offline" } | { status: "ready"; me: Me | null };
 
@@ -35,6 +59,8 @@ export function App() {
       if (user) {
         applyTheme(user.theme);
         await setLanguage(user.language);
+        const back = takeReturnPath();
+        if (back) navigate(back, { replace: true });
       }
       setState({ status: "ready", me: user });
     } catch {
@@ -63,7 +89,10 @@ export function App() {
     );
   }
   const { me } = state;
-  if (!me) return <Welcome />;
+  if (!me) {
+    keepReturnPath(path);
+    return <Welcome />;
+  }
   return (
     <LedgerProvider key={me.id} me={me}>
       <SignedIn me={me} onChange={(next) => setState({ status: "ready", me: next })} />
@@ -75,7 +104,13 @@ function SignedIn({ me, onChange }: { me: Me; onChange: (me: Me | null) => void 
   const t = useText();
   const [path] = useLocation();
   const table = /^\/game\/([\w-]+)$/.exec(path)?.[1];
-  if (table) return <Game key={table} id={table} me={me} />;
+  if (table) {
+    return (
+      <Boundary key={table}>
+        <Game id={table} me={me} />
+      </Boundary>
+    );
+  }
   return (
     <Shell>
       <Switch>
@@ -88,6 +123,10 @@ function SignedIn({ me, onChange }: { me: Me; onChange: (me: Me | null) => void 
         <Route path="/new/setup">
           <Setup me={me} />
         </Route>
+        <Route path="/new/table">
+          <OpenTable me={me} />
+        </Route>
+        <Route path="/join/:code">{({ code }) => <Join code={decodeURIComponent(code)} />}</Route>
         <Route path="/new/record">
           <Record />
         </Route>

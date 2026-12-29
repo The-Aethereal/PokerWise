@@ -6,6 +6,7 @@ import { Seat } from "../art/Seat";
 import { useText } from "../i18n";
 import { useLedger, useWaiting } from "../ledger/store";
 import { gameTitle } from "../ledger/titles";
+import { JoinForm } from "./Join";
 import { NoSemester } from "./Record";
 
 type Current = { id: string; hand: number } | "none" | "loading" | "failed";
@@ -70,6 +71,7 @@ export function Play({ me }: { me: Me }) {
         )}
         <Seat player={me} />
       </section>
+      {!running && <JoinForm />}
       <Link className="text-link" href="/you">
         {t("play.action")}
       </Link>

@@ -7,9 +7,9 @@ import { chips, useText } from "../i18n";
 import { Sheet } from "../Sheet";
 import type { GameControl } from "./useGame";
 
-const DEAL = { preflop: "deal.preflop", flop: "deal.flop", turn: "deal.turn", river: "deal.river" } as const;
+export const DEAL = { preflop: "deal.preflop", flop: "deal.flop", turn: "deal.turn", river: "deal.river" } as const;
 
-export function Betting({ control }: { control: GameControl }) {
+export function Betting({ control, own }: { control: GameControl; own?: boolean }) {
   const t = useText();
   const { state, names } = control.game;
   const [raising, setRaising] = useState(false);
@@ -18,7 +18,7 @@ export function Betting({ control }: { control: GameControl }) {
   useEffect(() => {
     setRaising(false);
     setAllIn(null);
-  }, [control.game.version]);
+  }, [control.game.turn]);
 
   const player = can.player;
   const seat = state.seats.find((s) => s.id === player)!;
@@ -35,8 +35,14 @@ export function Betting({ control }: { control: GameControl }) {
     <>
       {!raising && <p className="instruction">{streetIsNew(state) ? t(DEAL[state.hand!.street]) : t(`street.${state.hand!.street}`)}</p>}
       <div className="turn-line" role="status">
-        <Names who={name} />
-        <span className="turn-word">{t("game.toAct")}</span>
+        {own ? (
+          <strong className="your-turn">{t("own.yourTurn")}</strong>
+        ) : (
+          <>
+            <Names who={name} />
+            <span className="turn-word">{t("game.toAct")}</span>
+          </>
+        )}
       </div>
       {raising && can.raise ? (
         <Raise raise={can.raise} step={state.blinds.smallBlind} opening={opening} onBack={() => setRaising(false)} onChoose={(to) => choose({ type: "raise", player, to }, to - seat.bet)} />
@@ -65,8 +71,8 @@ export function Betting({ control }: { control: GameControl }) {
         </>
       )}
       {allIn && (
-        <Sheet title={t("allIn.title", { name: name.realName })} onClose={() => setAllIn(null)}>
-          <p>{t("allIn.body", { amount: allIn.amount })}</p>
+        <Sheet title={own ? t("allIn.own") : t("allIn.title", { name: name.realName })} onClose={() => setAllIn(null)}>
+          <p>{t(own ? "allIn.ownBody" : "allIn.body", { amount: allIn.amount })}</p>
           <button className="button wide" type="button" onClick={() => control.send(allIn.command)}>
             {t("allIn.yes", { amount: allIn.amount })}
           </button>
@@ -80,7 +86,7 @@ export function Betting({ control }: { control: GameControl }) {
 }
 
 /** Nobody has acted since the last cards, so the dealer still needs to hear what to do. */
-function streetIsNew(state: GameState): boolean {
+export function streetIsNew(state: GameState): boolean {
   return state.seats.every((s) => !s.dealtIn || !s.acted);
 }
 

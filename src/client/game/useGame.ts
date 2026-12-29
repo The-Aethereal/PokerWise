@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CommandBody, GameView, TableCommand } from "../../shared/games";
+import { WAIT } from "../../shared/config";
+import type { ChatMessage, CommandBody, GameView, LiveMessage, TableCommand, TableView } from "../../shared/games";
 import { ApiError, loadGame, sendCommand, takeOver } from "../api";
 import type { TextKey } from "../i18n";
 import { problemText } from "./problems";
@@ -12,6 +13,14 @@ export interface GameControl {
   retry: (() => void) | null;
   send: (command: TableCommand) => Promise<boolean>;
   takeOver: () => void;
+  chat: ChatMessage[];
+  /** False while the live connection is down. */
+  live: boolean;
+  /** Who is waiting for this player, after a nudge. */
+  nudgedBy: string | null;
+  clearNudge: () => void;
+  /** Add this to the phone's clock to get the table's. */
+  clockOffset: number;
 }
 
 export function useGame(id: string): { control: GameControl | null; missing: boolean; failed: boolean; reload: () => void } {
@@ -21,25 +30,36 @@ export function useGame(id: string): { control: GameControl | null; missing: boo
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<TextKey | null>(null);
   const [waiting, setWaiting] = useState<CommandBody | null>(null);
+  const [chat, setChat] = useState<ChatMessage[]>([]);
+  const [nudgedBy, setNudgedBy] = useState<string | null>(null);
+  const [clockOffset, setClockOffset] = useState(0);
   const working = useRef(false); // a second tap can come before React draws the busy state
+
+  /** Answers and live updates can overtake each other. The newest version wins. */
+  const take = useCallback(
+    (view: TableView | GameView) => {
+      setClockOffset(view.now - Date.now());
+      setGame((old) => (old && view.version < old.version ? old : { ...view, id, names: { ...old?.names, ...view.names } }));
+    },
+    [id],
+  );
 
   const reload = useCallback(async () => {
     setFailed(false);
     try {
-      const fresh = await loadGame(id);
-      if (!working.current) setGame(fresh);
+      take(await loadGame(id));
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) setMissing(true);
       else setFailed(true);
     }
-  }, [id]);
+  }, [id, take]);
+  useEffect(() => void reload(), [reload]);
 
-  useEffect(() => {
-    void reload();
-    const back = () => document.visibilityState === "visible" && void reload();
-    document.addEventListener("visibilitychange", back);
-    return () => document.removeEventListener("visibilitychange", back);
-  }, [reload]);
+  const live = useLive(game !== null && game.state.phase !== "ended" ? id : null, (message) => {
+    if (message.type === "game") take(message.game);
+    else if (message.type === "nudge") setNudgedBy(message.by);
+    else setChat((old) => [...old, ...message.messages.filter((m) => !old.some((o) => o.seq === m.seq))].slice(-50));
+  });
 
   async function run(work: () => Promise<GameView>, onLost: () => void): Promise<boolean> {
     if (working.current) return false;
@@ -47,12 +67,13 @@ export function useGame(id: string): { control: GameControl | null; missing: boo
     setBusy(true);
     setProblem(null);
     setWaiting(null);
+    setNudgedBy(null);
     try {
-      setGame(await work());
+      take(await work());
       return true;
     } catch (error) {
       setProblem(problemText(error));
-      if (error instanceof ApiError && error.game) setGame(error.game);
+      if (error instanceof ApiError && error.game) take(error.game);
       else if (!(error instanceof ApiError) || error.status >= 500) onLost();
       return false;
     } finally {
@@ -68,10 +89,90 @@ export function useGame(id: string): { control: GameControl | null; missing: boo
     busy,
     problem,
     retry: waiting && (() => void post(waiting)),
-    send: (command: TableCommand) => post({ id: crypto.randomUUID(), version: game.version, command }),
+    send: (command: TableCommand) => post({ id: crypto.randomUUID(), turn: game.turn, command }),
     takeOver: () => void run(() => takeOver(id), () => {}),
+    chat,
+    live,
+    nudgedBy,
+    clearNudge: () => setNudgedBy(null),
+    clockOffset,
   };
   return { control, missing, failed: failed && !game, reload };
+}
+
+/** Keeps one live connection open, and opens a new one whenever it breaks. The table then sends everything again. */
+function useLive(id: string | null, onMessage: (message: LiveMessage) => void): boolean {
+  const [open, setOpen] = useState(true); // assume the best for the first moment
+  const receive = useRef(onMessage);
+  receive.current = onMessage;
+
+  useEffect(() => {
+    if (!id) return;
+    let socket: WebSocket | null = null;
+    let stopped = false;
+    let tries = 0;
+    let again: ReturnType<typeof setTimeout> | undefined;
+    let heard = Date.now();
+
+    const connect = () => {
+      clearTimeout(again);
+      if (stopped || (socket && socket.readyState <= WebSocket.OPEN)) return;
+      const mine = new WebSocket(`${location.origin.replace(/^http/, "ws")}/api/games/${id}/live`);
+      socket = mine;
+      heard = Date.now();
+      mine.onmessage = ({ data }) => {
+        heard = Date.now();
+        if (data === "pong") return;
+        tries = 0;
+        setOpen(true);
+        receive.current(JSON.parse(data as string) as LiveMessage);
+      };
+      mine.onclose = () => {
+        if (stopped || socket !== mine) return;
+        socket = null;
+        setOpen(false);
+        again = setTimeout(connect, Math.min(8000, 400 * 2 ** tries++));
+      };
+    };
+    const hello = setInterval(() => {
+      // A dead connection can look open for minutes. No answer to the last hello means it is gone.
+      if (socket?.readyState === WebSocket.OPEN && Date.now() - heard > WAIT.ping * 2) {
+        const dead = socket;
+        socket = null;
+        dead.close();
+        setOpen(false);
+        connect();
+      } else if (socket?.readyState === WebSocket.OPEN) socket.send("ping");
+    }, WAIT.ping);
+    const wake = () => {
+      if (document.visibilityState !== "visible") return;
+      tries = 0;
+      if (socket?.readyState === WebSocket.OPEN) socket.send("ping");
+      connect();
+    };
+    connect();
+    document.addEventListener("visibilitychange", wake);
+    window.addEventListener("online", wake);
+    return () => {
+      stopped = true;
+      clearTimeout(again);
+      clearInterval(hello);
+      document.removeEventListener("visibilitychange", wake);
+      window.removeEventListener("online", wake);
+      socket?.close();
+    };
+  }, [id]);
+  return open;
+}
+
+/** The table's time, ticking once a second. */
+export function useTableClock(control: GameControl): number {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return now + control.clockOffset;
 }
 
 /** Keeps the phone from locking during a game, where the browser allows it. */

@@ -7,6 +7,7 @@ import { chips, useText, type TextKey } from "../i18n";
 /** Seat places as [left %, top %], clockwise from the bottom of the table. */
 const LEFT = { 1: [50], 2: [72, 28], 3: [76, 50, 24] } as const;
 function places(n: number): [number, number][] {
+  if (n === 1) return [[50, 100]];
   const side = LEFT[n <= 4 ? 1 : n <= 7 ? 2 : 3];
   const top = n - 1 - side.length * 2;
   const left = n === 2 ? [] : side.map((y): [number, number] => [0, n === 3 ? 30 : y]);
@@ -17,11 +18,13 @@ function places(n: number): [number, number][] {
 
 const BOARD: Record<Street, number> = { preflop: 0, flop: 3, turn: 4, river: 5 };
 
-export function Felt({ game }: { game: GameView }) {
+/** With own phones, the player holding the phone sits at the bottom. */
+export function Felt({ game, me }: { game: GameView; me?: string }) {
   const t = useText();
   const { state, names } = game;
   const hand = state.hand;
   const spots = places(state.seats.length);
+  const first = Math.max(0, state.seats.findIndex((s) => s.id === me));
   const live = state.phase === "betting" || state.phase === "showdown";
   const dealt = live ? BOARD[hand!.street] : 0;
   const pots = state.phase === "showdown" ? hand!.pots : [];
@@ -49,8 +52,8 @@ export function Felt({ game }: { game: GameView }) {
       </div>
       <ol className="seats">
         {state.seats.map((seat, i) => {
-          const [x, y] = spots[i]!;
-          return <SeatPlate key={seat.id} seat={seat} state={state} name={names[seat.id]!.realName} style={{ "--x": x, "--y": y } as CSSProperties} low={y > 60} />;
+          const [x, y] = spots[(i - first + spots.length) % spots.length]!;
+          return <SeatPlate key={seat.id} seat={seat} state={state} name={names[seat.id]!.realName} style={{ "--x": x, "--y": y } as CSSProperties} low={y > 60} gone={game.gone[seat.id] !== undefined} />;
         })}
       </ol>
     </section>
@@ -61,14 +64,17 @@ export function potName(t: ReturnType<typeof useText>, i: number): string {
   return i === 0 ? t("pot.main") : t("pot.side", { number: i });
 }
 
-function SeatPlate({ seat, state, name, style, low }: { seat: Seat; state: GameState; name: string; style: CSSProperties; low: boolean }) {
+function SeatPlate({ seat, state, name, style, low, gone }: { seat: Seat; state: GameState; name: string; style: CSSProperties; low: boolean; gone: boolean }) {
   const t = useText();
   const live = state.phase === "betting" || state.phase === "showdown";
   const turn = state.hand?.toAct === seat.id;
   const out = live ? !seat.dealtIn : !readyPlayers(state).includes(seat.id);
   let note: TextKey | null = null;
-  if (seat.folded) note = "seat.folded";
+  if (seat.left) note = "seat.left";
+  else if (gone) note = "seat.gone";
+  else if (seat.folded) note = "seat.folded";
   else if (live && seat.dealtIn && seat.stack === 0) note = "seat.allIn";
+  else if (seat.away) note = "seat.away";
   else if (seat.sittingOut) note = "seat.out";
   else if (out && seat.stack === 0) note = "seat.noChips";
   else if (live && out) note = "seat.nextHand";

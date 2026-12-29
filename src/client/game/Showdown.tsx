@@ -1,23 +1,29 @@
 import { useState } from "react";
 import { showsFirst } from "../../engine/engine";
 import type { Hand } from "../../engine/types";
+import type { GameView } from "../../shared/games";
 import { Names } from "../art/Names";
 import { useText } from "../i18n";
 import { potName } from "./Felt";
 import type { GameControl } from "./useGame";
 
+/** One phone: the operator says who won. */
 export function Showdown({ control }: { control: GameControl }) {
-  const t = useText();
-  const { state, names } = control.game;
-  const hand = state.hand!;
-  const index = hand.pots.findIndex((p) => !p.shares);
-  const first = names[showsFirst(state)!]!.realName;
+  const index = openPot(control.game);
   return (
     <>
-      <p className="instruction">{hand.cardsToCome > 0 ? t("showdown.runOut", { count: hand.cardsToCome }) : t("showdown.first", { name: first })}</p>
-      <PickWinner key={index} control={control} hand={hand} index={index} />
+      <ShowdownLine game={control.game} />
+      <PickWinner key={index} game={control.game} index={index} onPick={(winners) => void control.send({ type: "award", pot: index, winners })} />
     </>
   );
+}
+
+export const openPot = ({ state }: GameView) => state.hand!.pots.findIndex((p) => !p.shares);
+
+export function ShowdownLine({ game: { state, names } }: { game: GameView }) {
+  const t = useText();
+  const { cardsToCome } = state.hand!;
+  return <p className="instruction">{cardsToCome > 0 ? t("showdown.runOut", { count: cardsToCome }) : t("showdown.first", { name: names[showsFirst(state)!]!.realName })}</p>;
 }
 
 /** The best hand in one pot is also the best in later pots it can win, so it starts out chosen there. */
@@ -26,9 +32,18 @@ function likelyWinners(hand: Hand, index: number): string[] {
   return before.map((s) => s.id).filter((id) => hand.pots[index]!.eligible.includes(id));
 }
 
-function PickWinner({ control, hand, index }: { control: GameControl; hand: Hand; index: number }) {
+interface PickProps {
+  game: GameView;
+  index: number;
+  /** With own phones this is one answer among several, so the button says so. */
+  own?: boolean;
+  onPick: (winners: string[]) => void;
+}
+
+export function PickWinner({ game, index, own, onPick }: PickProps) {
   const t = useText();
-  const { names } = control.game;
+  const { names } = game;
+  const hand = game.state.hand!;
   const pot = hand.pots[index]!;
   const [winners, setWinners] = useState(() => likelyWinners(hand, index));
   const [chop, setChop] = useState(winners.length > 1);
@@ -39,6 +54,11 @@ function PickWinner({ control, hand, index }: { control: GameControl; hand: Hand
     else setWinners(winners.includes(id) ? winners.filter((w) => w !== id) : [...winners, id]);
   };
   const ready = chop ? winners.length > 1 : winners.length === 1;
+  const label = () => {
+    if (!ready) return t(chop ? "showdown.pickSeveral" : "showdown.pickOne");
+    if (chop) return t(own ? "claim.split" : "showdown.split", { amount: pot.amount, count: winners.length });
+    return t(own ? "claim.give" : "showdown.give", { amount: pot.amount, name: names[winners[0]!]!.realName });
+  };
   return (
     <>
       <div role="status">
@@ -64,8 +84,8 @@ function PickWinner({ control, hand, index }: { control: GameControl; hand: Hand
         {t("showdown.chop")}
       </button>
       {chop && <p className="help">{t("showdown.chopHelp")}</p>}
-      <button className="button wide" type="button" aria-disabled={!ready} onClick={() => ready && control.send({ type: "award", pot: index, winners })}>
-        {!ready ? t(chop ? "showdown.pickSeveral" : "showdown.pickOne") : chop ? t("showdown.split", { amount: pot.amount, count: winners.length }) : t("showdown.give", { amount: pot.amount, name: names[winners[0]!]!.realName })}
+      <button className="button wide" type="button" aria-disabled={!ready} onClick={() => ready && onPick(winners)}>
+        {label()}
       </button>
     </>
   );

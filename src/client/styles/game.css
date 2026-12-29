@@ -159,3 +159,42 @@ section.setup-column { gap: 12px; }
   .plate-bet, .slot.dealt { animation: arrive 0.25s ease-out; }
   @keyframes arrive { from { opacity: 0; scale: 0.6; } }
 }
+
+/* Everyone on their own phone */
+.link-button { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 0.2em; cursor: pointer; }
+.player-rows .link-button { grid-column: 1 / -1; justify-self: start; }
+.panel-notice, .vote { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; padding: 12px 14px; border-radius: 16px; background: var(--bg); box-shadow: inset 0 0 0 1.5px var(--accent); font-weight: 550; }
+.vote { display: grid; justify-content: stretch; }
+.vote h2 { font-size: 1.125rem; }
+.vote .button[aria-pressed="true"] { outline: 3px solid var(--text); outline-offset: 2px; }
+.actions.two-equal { grid-template-columns: 1fr 1fr; grid-auto-flow: row; }
+.your-turn { color: var(--accent); font: 400 1.5rem/1.2 var(--display); }
+.waiting { display: grid; gap: 6px; }
+.watcher { display: grid; gap: 8px; }
+.invite { display: grid; grid-template-columns: 132px 1fr; gap: 16px; align-items: center; }
+.qr { width: 100%; border-radius: 12px; }
+.invite-code { display: grid; gap: 4px; justify-items: start; min-width: 0; }
+.invite-code strong { font: 700 1.75rem/1.1 ui-monospace, "Roboto Mono", Menlo, monospace; letter-spacing: 0.08em; }
+.invite-code .status { overflow-wrap: anywhere; }
+.join-form { display: grid; gap: 8px; width: 100%; max-width: 440px; }
+.code-input { font: 700 1.25rem ui-monospace, "Roboto Mono", Menlo, monospace; letter-spacing: 0.12em; }
+.open-table { max-width: 560px; }
+.toast { position: absolute; z-index: 2; left: 50%; top: 58px; translate: -50% 0; width: max-content; max-width: min(88%, 420px); padding: 9px 18px; border-radius: 20px; background: var(--text); color: var(--bg); box-shadow: 0 6px 20px var(--shadow); overflow-wrap: anywhere; }
+.game { position: relative; }
+.icon-button .unread { position: absolute; margin: -16px 0 0 18px; width: 10px; height: 10px; border-radius: 50%; background: var(--problem); }
+.chat { display: grid; gap: 8px; padding: 0; list-style: none; max-height: 44dvh; overflow-y: auto; }
+.chat li { justify-self: start; max-width: 85%; display: grid; padding: 8px 14px; border-radius: 16px; background: var(--bg); overflow-wrap: anywhere; }
+.chat li.help { background: none; padding: 0; }
+.chat li.mine { justify-self: end; background: var(--line); }
+.chat-name { color: var(--muted); font-size: 0.8125rem; font-weight: 600; }
+.quick { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.quick button { min-height: 44px; padding: 0; border: 0; border-radius: 12px; background: var(--bg); font-size: 1.375rem; cursor: pointer; }
+.sure { grid-column: 1 / -1; display: grid; gap: 8px; justify-items: start; }
+/* The lobby is a list to read, so the table makes way for it. */
+.game.lobby { height: auto; min-height: 100dvh; grid-template-rows: auto 1fr; }
+.game.lobby .table { display: none; }
+.game.lobby .panel { position: static; align-content: start; background: none; }
+.game.lobby .panel select { width: 100%; }
+@media (min-width: 860px) {
+  .game.lobby { display: block; max-width: 640px; }
+}

@@ -20,7 +20,7 @@ export function Wordmark() {
 }
 
 /** A page that breaks must not take the warnings and the menu down with it. */
-class Boundary extends Component<{ children: ReactNode }, { broken: boolean }> {
+export class Boundary extends Component<{ children: ReactNode }, { broken: boolean }> {
   override state = { broken: false };
   static getDerivedStateFromError = () => ({ broken: true });
   override render() {
@@ -29,6 +29,9 @@ class Boundary extends Component<{ children: ReactNode }, { broken: boolean }> {
       <>
         <h1>{translate("error.brokenTitle")}</h1>
         <p>{translate("error.brokenBody")}</p>
+        <button className="button" type="button" onClick={() => location.reload()}>
+          {translate("error.reload")}
+        </button>
       </>
     );
   }

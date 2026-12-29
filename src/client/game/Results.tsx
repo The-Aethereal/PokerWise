@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import type { GameView } from "../../shared/games";
 import { ShareImage } from "../ledger/ShareImage";
@@ -39,16 +39,23 @@ export function Net({ game }: { game: GameView }) {
 export function Results({ game }: { game: GameView }) {
   const t = useText();
   const { data, reload } = useLedger();
-  useEffect(() => void reload(), [reload]); // the result has only just been written
   const semester = data?.book.semesters.find((s) => s.games.some((g) => g.result.game === game.id));
   const recorded = semester?.games.find((g) => g.result.game === game.id);
+  const expected = game.state.handNumber > 0 && !recorded;
+  const [looks, setLooks] = useState(0);
+  // Phones hear that the game is over a moment before the ledger has it.
+  useEffect(() => {
+    if (!expected || looks > 5) return;
+    const timer = setTimeout(() => void reload().then(() => setLooks(looks + 1)), looks === 0 ? 0 : 1500);
+    return () => clearTimeout(timer);
+  }, [expected, looks, reload]);
   return (
     <>
       <h1>{t("results.title")}</h1>
       <p>{t("results.hands", { count: game.state.handNumber })}</p>
       <Net game={game} />
       <p className="help">{t("results.zero")}</p>
-      {data && !recorded && <p className="status problem">{t("results.waiting")}</p>}
+      {expected && looks > 5 && <p className="status problem">{t("results.waiting")}</p>}
       {recorded && <ShareImage game={recorded} semester={semester!.name} hash={data!.entries[recorded.latest - 1]!.hash} />}
       <Link className="button" href={recorded ? `/ledger/game/${recorded.seq}` : "/"}>
         {t(recorded ? "results.ledger" : "results.done")}

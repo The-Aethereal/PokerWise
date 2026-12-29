@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import type { Me } from "../../shared/api";
-import { BackIcon, MenuIcon, UndoIcon } from "../art/icons";
+import { BackIcon, ChatIcon, MenuIcon, UndoIcon } from "../art/icons";
 import { Between } from "../game/Between";
 import { Betting } from "../game/Betting";
+import { ChatSheet, ChatToast } from "../game/Chat";
 import { Felt } from "../game/Felt";
+import { OwnPanel, useNudge } from "../game/Own";
+import { InviteSheet, OwnPlayersSheet } from "../game/OwnSheets";
 import { Results } from "../game/Results";
 import { BlindsSheet, EndSheet, LogSheet, PlayersSheet, RebuySheet } from "../game/Sheets";
 import { Showdown } from "../game/Showdown";
@@ -13,14 +16,19 @@ import { useText } from "../i18n";
 import { Sheet } from "../Sheet";
 import { BRAND, Shell } from "../Shell";
 
-type Open = "menu" | "players" | "blinds" | "log" | "end" | { rebuy: string } | null;
-const MENU = ["players", "blinds", "log", "end"] as const;
+type Item = "invite" | "players" | "blinds" | "pause" | "log" | "chat" | "end";
+type Open = "menu" | Item | { rebuy: string } | null;
+const ONE_PHONE_MENU: Item[] = ["players", "blinds", "log", "end"];
+const OWN_MENU: Item[] = ["invite", "players", "chat", "log"];
+const HOST_MENU: Item[] = ["invite", "players", "chat", "blinds", "pause", "log", "end"];
 
 export function Game({ id, me }: { id: string; me: Me }) {
   const t = useText();
   const { control, missing, failed, reload } = useGame(id);
   const running = control !== null && control.game.state.phase !== "ended";
-  useScreenAwake(running && control.game.operatorId === me.id);
+  const own = control?.game.mode === "real-cards-own-phones";
+  useScreenAwake(running && (own || control.game.operatorId === me.id));
+  useNudge(control);
   useEffect(() => {
     document.title = `${t("game.table")} · ${BRAND}`;
   }, [t]);
@@ -50,17 +58,28 @@ export function Game({ id, me }: { id: string; me: Me }) {
       </Shell>
     );
   }
-  return <Table control={control} mine={control.game.operatorId === me.id} />;
+  return <Table control={control} me={me.id} own={own} />;
 }
 
-function Table({ control, mine }: { control: GameControl; mine: boolean }) {
+function Table({ control, me, own }: { control: GameControl; me: string; own: boolean }) {
   const t = useText();
   const [open, setOpen] = useState<Open>(null);
-  const { game, busy, problem, retry } = control;
+  const { game, busy, problem, retry, chat } = control;
   const { state } = game;
-  const close = () => setOpen(null);
+  const mine = game.operatorId === me;
+  const [read, setRead] = useState(0);
+  const lastChat = chat.at(-1);
+  const unread = lastChat !== undefined && lastChat.seq > read && lastChat.by !== me;
+  const close = () => {
+    if (open === "chat") setRead(lastChat?.seq ?? 0);
+    setOpen(null);
+  };
+  const choose = (item: Item) => {
+    if (item === "pause") void control.send({ type: "pause", on: !game.paused }).then(close);
+    else setOpen(item);
+  };
   return (
-    <div className="game">
+    <div className={own && state.handNumber === 0 ? "game lobby" : "game"}>
       <header className="game-bar">
         <Link className="icon-button" href="/" aria-label={t("game.leaveScreen")}>
           <BackIcon />
@@ -72,11 +91,24 @@ function Table({ control, mine }: { control: GameControl; mine: boolean }) {
             {t("game.undo")}
           </button>
         )}
-        <button className="icon-button" type="button" aria-label={t("game.menu")} onClick={() => setOpen(mine ? "menu" : "log")}>
+        {own && (
+          <button className="icon-button" type="button" aria-label={t(unread ? "chat.unread" : "chat.title")} onClick={() => setOpen("chat")}>
+            <ChatIcon />
+            {unread && open !== "chat" && <span className="unread" />}
+          </button>
+        )}
+        <button className="icon-button" type="button" aria-label={t("game.menu")} onClick={() => setOpen(mine || own ? "menu" : "log")}>
           <MenuIcon />
         </button>
       </header>
-      <Felt game={game} />
+      <Felt game={game} {...(own ? { me } : {})} />
+      {own && !control.live ? (
+        <p className="toast" role="status">
+          {t("game.reconnecting")}
+        </p>
+      ) : (
+        own && open !== "chat" && <ChatToast chat={chat} me={me} names={game.names} />
+      )}
       <main className="panel" aria-busy={busy}>
         {problem && open === null && (
           <div className="panel-problem" role="alert">
@@ -88,8 +120,15 @@ function Table({ control, mine }: { control: GameControl; mine: boolean }) {
             )}
           </div>
         )}
-        {!mine ? (
-          <Watching control={control} />
+        {control.nudgedBy && (
+          <p className="panel-notice" role="alert">
+            {t("wait.nudged", { name: game.names[control.nudgedBy]?.realName ?? "" })}
+          </p>
+        )}
+        {own ? (
+          <OwnPanel control={control} me={me} onRebuy={() => setOpen({ rebuy: me })} />
+        ) : !mine ? (
+          <Watching control={control} me={me} />
         ) : state.phase === "betting" ? (
           <Betting control={control} />
         ) : state.phase === "showdown" ? (
@@ -101,14 +140,17 @@ function Table({ control, mine }: { control: GameControl; mine: boolean }) {
 
       {open === "menu" && (
         <Sheet title={t("game.menu")} onClose={close}>
-          {MENU.map((item) => (
-            <button key={item} className="button quiet wide" type="button" onClick={() => setOpen(item)}>
-              {t(`menu.${item}`)}
+          {(!own ? ONE_PHONE_MENU : mine ? HOST_MENU : OWN_MENU).map((item) => (
+            <button key={item} className="button quiet wide" type="button" onClick={() => choose(item)}>
+              {t(item === "pause" && game.paused ? "pause.resume" : `menu.${item}`)}
             </button>
           ))}
         </Sheet>
       )}
-      {open === "players" && <PlayersSheet control={control} onClose={close} onRebuy={(rebuy) => setOpen({ rebuy })} />}
+      {open === "invite" && game.code && <InviteSheet code={game.code} onClose={close} />}
+      {open === "chat" && <ChatSheet control={control} me={me} onClose={close} />}
+      {open === "players" && own && <OwnPlayersSheet control={control} me={me} onClose={close} onRebuy={() => setOpen({ rebuy: me })} />}
+      {open === "players" && !own && <PlayersSheet control={control} onClose={close} onRebuy={(rebuy) => setOpen({ rebuy })} />}
       {open === "blinds" && <BlindsSheet control={control} onClose={close} />}
       {open === "log" && <LogSheet control={control} onClose={close} />}
       {open === "end" && <EndSheet control={control} onClose={close} />}
@@ -117,17 +159,21 @@ function Table({ control, mine }: { control: GameControl; mine: boolean }) {
   );
 }
 
-function Watching({ control }: { control: GameControl }) {
+function Watching({ control, me }: { control: GameControl; me: string }) {
   const t = useText();
-  const { operatorId, names } = control.game;
+  const { operatorId, names, state } = control.game;
   return (
     <>
       <h2>{t("watch.title", { name: names[operatorId]!.realName })}</h2>
       <p>{t("watch.body")}</p>
-      <button className="button quiet wide" type="button" onClick={control.takeOver}>
-        {t("watch.take")}
-      </button>
-      <p className="help">{t("watch.takeHelp")}</p>
+      {state.seats.some((s) => s.id === me && !s.left) && (
+        <>
+          <button className="button quiet wide" type="button" onClick={control.takeOver}>
+            {t("watch.take")}
+          </button>
+          <p className="help">{t("watch.takeHelp")}</p>
+        </>
+      )}
     </>
   );
 }

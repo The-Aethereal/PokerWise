@@ -27,11 +27,12 @@ function Problem({ control }: { control: GameControl }) {
 export function PlayersSheet({ control, onClose, onRebuy }: Props & { onRebuy: (id: string) => void }) {
   const t = useText();
   const { state, names } = control.game;
+  const [sure, setSure] = useState<string | null>(null);
   return (
     <Sheet title={t("menu.players")} onClose={onClose}>
       <p className="help">{t("setup.rebuyRule")}</p>
       <ul className="player-rows">
-        {state.seats.map((s) => (
+        {state.seats.filter((s) => !s.left).map((s) => (
           <li key={s.id}>
             <Names who={names[s.id]!} />
             <span className="player-facts">
@@ -44,6 +45,11 @@ export function PlayersSheet({ control, onClose, onRebuy }: Props & { onRebuy: (
             <button className="button quiet" type="button" onClick={() => control.send({ type: s.sittingOut ? "sitIn" : "sitOut", player: s.id })}>
               {t(s.sittingOut ? "players.sitIn" : "players.sitOut")}
             </button>
+            {state.phase === "between" && state.handNumber > 0 && (
+              <button className="link-button" type="button" onClick={() => (sure === s.id ? control.send({ type: "leave", player: s.id }) : setSure(s.id))}>
+                {t(sure === s.id ? "players.leaveSure" : "players.leave", { name: names[s.id]!.realName })}
+              </button>
+            )}
           </li>
         ))}
       </ul>
@@ -179,6 +185,8 @@ export function EndSheet({ control, onClose }: Props) {
   );
 }
 
+const NOTABLE = new Set<LogEvent["type"]>(["undo", "takeover", "host", "pause", "resume", "vote", "voteStarted", "voteCancelled", "disagreed"]);
+
 export function LogSheet({ control, onClose }: Props) {
   const t = useText();
   const { id, names, version } = control.game;
@@ -199,7 +207,7 @@ export function LogSheet({ control, onClose }: Props) {
             <time dateTime={new Date(entry.at).toISOString()}>{time.format(entry.at)}</time>
             <span>
               {entry.events.map((event, i) => (
-                <span key={i} className={event.type === "undo" || event.type === "takeover" ? "log-line notable" : "log-line"}>
+                <span key={i} className={NOTABLE.has(event.type) ? "log-line notable" : "log-line"}>
                   {describe(t, event, (player) => names[player]?.realName ?? "")}
                 </span>
               ))}
@@ -230,7 +238,15 @@ function describe(t: ReturnType<typeof useText>, event: LogEvent, name: (id: str
     case "dealt":
       return t("log.dealt", { hand: event.hand, name: name(event.player) });
     case "end":
-      return t("log.end");
+    case "order":
+    case "disagreed":
+    case "pause":
+    case "resume":
+      return t(`log.${event.type}`);
+    case "voteStarted":
+      return t(`log.voteStarted.${event.kind}`, { name: name(event.player) });
+    case "vote":
+      return t(event.passed ? "log.votePassed" : "log.voteFailed", { what: t(`log.voteStarted.${event.kind}`, { name: name(event.player) }), yes: event.yes, voters: event.voters });
     default:
       return t(`log.${event.type}`, { name: name(event.player), amount: "amount" in event ? event.amount : 0 });
   }

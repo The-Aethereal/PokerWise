@@ -2,14 +2,13 @@ import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import type { Me } from "../../shared/api";
 import { MAX_PLAYERS } from "../../engine/engine";
-import { PLACE_MAX } from "../../shared/config";
 import type { Member } from "../../shared/games";
 import { ApiError, loadMembers, startGame } from "../api";
 import { CloseIcon, DownIcon, UpIcon } from "../art/icons";
 import { Names } from "../art/Names";
+import { ChipFields, FIRST_CHIPS, readChips } from "../game/ChipSettings";
 import { problemText } from "../game/problems";
 import { useText, type TextKey } from "../i18n";
-import { NumberField } from "../NumberField";
 
 export function Setup({ me }: { me: Me }) {
   const t = useText();
@@ -19,11 +18,7 @@ export function Setup({ me }: { me: Me }) {
   const [chosen, setChosen] = useState<string[]>([]);
   const [dealer, setDealer] = useState("");
   const [search, setSearch] = useState("");
-  const [buyIn, setBuyIn] = useState("500");
-  const [small, setSmall] = useState("10");
-  const [big, setBig] = useState("20");
-  const [ante, setAnte] = useState("0");
-  const [place, setPlace] = useState("");
+  const [draft, setDraft] = useState(FIRST_CHIPS);
   const [problem, setProblem] = useState<TextKey | null>(null);
   const [starting, setStarting] = useState(false);
 
@@ -66,15 +61,13 @@ export function Setup({ me }: { me: Me }) {
   };
 
   async function start() {
-    const amounts = [buyIn, small, big, ante].map(Number) as [number, number, number, number];
     if (chosen.length < 2) return setProblem("problem.need_two_players");
-    if (amounts[1] < 1 || amounts[1] > amounts[2]) return setProblem("setup.badBlinds");
-    if (amounts[2] > amounts[0]) return setProblem("setup.badBuyIn");
-    if (amounts[3] > amounts[2]) return setProblem("setup.badAnte");
+    const chips = readChips(draft);
+    if (typeof chips === "string") return setProblem(chips);
     setProblem(null);
     setStarting(true);
     try {
-      const game = await startGame({ players: chosen, firstDealer: firstDealer!, buyIn: amounts[0], blinds: { smallBlind: amounts[1], bigBlind: amounts[2], ante: amounts[3] }, place });
+      const game = await startGame({ mode: "real-cards-one-phone", players: chosen, firstDealer: firstDealer!, place: draft.place, ...chips });
       go(`/game/${game.id}`, { replace: true });
     } catch (error) {
       setProblem(problemText(error));
@@ -130,13 +123,6 @@ export function Setup({ me }: { me: Me }) {
         </div>
         <section className="setup-column" aria-labelledby="chips">
           <h2 id="chips">{t("setup.chips")}</h2>
-          <div className="number-grid">
-            <NumberField label={t("setup.buyIn")} value={buyIn} onChange={setBuyIn} help={t("setup.buyInHelp")} />
-            <NumberField label={t("setup.ante")} value={ante} onChange={setAnte} help={t("setup.anteHelp")} />
-            <NumberField label={t("setup.small")} value={small} onChange={setSmall} />
-            <NumberField label={t("setup.big")} value={big} onChange={setBig} />
-          </div>
-          <p className="help">{t("setup.blindsHelp")}</p>
           {seated.length > 0 && (
             <>
               <label htmlFor="dealer">{t("setup.dealer")}</label>
@@ -149,11 +135,7 @@ export function Setup({ me }: { me: Me }) {
               </select>
             </>
           )}
-          <div className="number-field">
-            <label htmlFor="place">{t("setup.place")}</label>
-            <input id="place" value={place} maxLength={PLACE_MAX} autoComplete="off" onChange={(e) => setPlace(e.target.value)} />
-          </div>
-          <p className="help">{t("setup.rebuyRule")}</p>
+          <ChipFields draft={draft} onChange={setDraft} />
           <button className="button wide" type="button" aria-disabled={starting} onClick={() => !starting && start()}>
             {t(starting ? "setup.starting" : "setup.start", { count: chosen.length })}
           </button>
