@@ -23,7 +23,7 @@ export type EntryBody =
       /** Entry number that started the semester. */
       semester: number;
       game: string;
-      mode: "real-cards-one-phone" | "ledger-only";
+      mode: "real-cards-one-phone" | "real-cards-own-phones" | "ledger-only";
       startedAt: number;
       place: string | null;
       hands: number | null;

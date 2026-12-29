@@ -36,10 +36,10 @@ async function call(who: string, path: string, body?: unknown) {
   return { status: response.status, ...((await response.json()) as { game: GameView; error?: string; entries: LogEntry[]; members: unknown[] }) };
 }
 const id = (letter: string) => people[letter]!.id;
-const body = (letters: string, extra = {}) => ({ players: [...letters].map(id), firstDealer: id(letters[0]!), buyIn: 500, blinds: { smallBlind: 10, bigBlind: 20, ante: 0 }, place: "", ...extra });
+const body = (letters: string, extra = {}) => ({ mode: "real-cards-one-phone", players: [...letters].map(id), firstDealer: id(letters[0]!), buyIn: 500, blinds: { smallBlind: 10, bigBlind: 20, ante: 0 }, place: "", ...extra });
 const start = async (who: string, letters: string) => (await call(who, "/games", body(letters))).game;
 const send = (who: string, game: GameView, command: TableCommand, key: string = crypto.randomUUID()) =>
-  call(who, `/games/${game.id}/commands`, { id: key, version: game.version, command });
+  call(who, `/games/${game.id}/commands`, { id: key, turn: game.turn, command });
 
 describe("starting a game", () => {
   it("seats the players in order and returns names but no private details", async () => {
@@ -61,9 +61,10 @@ describe("starting a game", () => {
 
   it("refuses bad requests", async () => {
     expect((await call("A", "/games", body("AB", { players: [id("A"), "nobody"] }))).error).toBe("unknown_player");
-    for (const bad of [body("AB", { buyIn: 5.5 }), body("AB", { buyIn: "500" }), body("AB", { players: [id("A")] }), body("AB", { extra: 1 }), null]) {
+    for (const bad of [body("AB", { buyIn: 5.5 }), body("AB", { buyIn: "500" }), body("AB", { extra: 1 }), null]) {
       expect((await call("A", "/games", bad)).status).toBe(400);
     }
+    expect((await call("A", "/games", body("A"))).error).toBe("need_two_players");
     expect((await call("A", "/games", body("AB", { buyIn: 10 }))).error).toBe("bad_amount");
     expect((await call("nobody", "/games", {})).status).toBe(401);
   });
@@ -75,9 +76,9 @@ describe("playing", () => {
     const key = crypto.randomUUID();
     const first = await send("A", game, { type: "deal" }, key);
     const again = await send("A", game, { type: "deal" }, key);
-    expect(again).toEqual(first);
+    expect(again.game).toEqual({ ...first.game, now: expect.any(Number) });
     const late = await send("A", game, { type: "fold", player: id("A") });
-    expect(late).toMatchObject({ status: 409, error: "stale", game: { version: 1 } });
+    expect(late).toMatchObject({ status: 409, error: "stale", game: { turn: 1 } });
   });
 
   it("obeys two taps at once only once", async () => {
@@ -96,15 +97,16 @@ describe("playing", () => {
     for (const command of [{ type: "raise", player: id("A"), to: 40.5 }, { type: "setStack", player: id("A"), stack: 9 }]) {
       expect((await send("A", game, command as TableCommand)).status).toBe(400);
     }
-    expect((await call("A", `/games/${game.id}`)).game).toEqual(game);
+    expect((await call("A", `/games/${game.id}`)).game).toEqual({ ...game, now: expect.any(Number) });
   });
 
-  it("lets only the phone running the game act, and hides it from strangers", async () => {
+  it("lets only the phone running the game act, and lets others only watch", async () => {
     const game = await start("A", "ABC");
     expect(await send("B", game, { type: "deal" })).toMatchObject({ status: 409, error: "not_operator" });
-    for (const path of [`/games/${game.id}`, `/games/${game.id}/log`]) expect((await call("D", path)).status).toBe(404);
-    expect((await send("D", game, { type: "deal" })).status).toBe(404);
-    expect((await call("D", `/games/${game.id}/takeover`, {})).status).toBe(404);
+    expect((await send("D", game, { type: "deal" })).error).toBe("not_operator");
+    expect((await call("D", `/games/${game.id}/takeover`, {})).error).toBe("not_seated");
+    expect((await call("D", `/games/${game.id}`)).game.state.phase).toBe("between"); // watching is fine
+    for (const path of [`/games/${game.id}`, `/games/${game.id}/log`]) expect((await call("nobody", path)).status).toBe(401);
   });
 
   it("moves to another seated player's phone, and says so in the log", async () => {
@@ -129,7 +131,7 @@ describe("playing", () => {
     let game = await start("A", "ABC");
     const other = await start("D", "DE");
     expect((await send("A", game, { type: "join", player: id("D"), after: id("C") })).error).toBe("already_playing");
-    expect((await send("A", { ...game, version: 99 }, { type: "join", player: id("F"), after: id("C") })).error).toBe("stale");
+    expect((await send("A", game, { type: "join", player: id("F"), after: "nobody" })).error).toBe("unknown_player");
     ({ game } = await send("A", game, { type: "join", player: id("F"), after: id("A") }));
     expect(game.state.seats.map((s) => s.id)).toEqual(["A", "F", "B", "C"].map(id));
     expect((await send("D", other, { type: "join", player: id("F"), after: id("E") })).error).toBe("already_playing");

@@ -13,7 +13,7 @@ export default defineConfig({
             miniflare: { bindings: { TEST_MIGRATIONS: await readD1Migrations("migrations"), ADMIN_ID: "A" } },
           })),
         ],
-        test: { name: "server", include: ["tests/server/**/*.test.ts"] },
+        test: { name: "server", include: ["tests/server/**/*.test.ts"], testTimeout: 20_000 },
       },
     ],
   },

@@ -10,7 +10,7 @@ import { LedgerAction } from "../shared/ledger-api";
 import { savePreferences, SESSION_SECONDS, signIn, signOut, userForToken, type Identity } from "./accounts";
 import { randomToken, sha256 } from "./bytes";
 import { checkEligibility } from "./eligibility";
-import { currentGame, listMembers, readGame, readLog, sendCommand, startGame, takeOver } from "./games";
+import { CODE, connect, currentGame, findByCode, listMembers, readGame, readLog, sendCommand, startGame, takeOver } from "./games";
 import { readLedger, theLedger } from "./ledger";
 import { authorizeUrl, exchangeCode, googleKeys, verifyIdToken, type Fetch, type GoogleClient } from "./google";
 import { testPlayer } from "./test-login";
@@ -39,6 +39,7 @@ export function createApp(fetcher: Fetch = (url, init) => fetch(url, init)): Hon
       return c.json({ error: "wrong_origin" }, 403);
     }
     await next();
+    if (c.res.status === 101) return; // a live connection has no headers to add
     c.header("cache-control", "no-store");
     c.header("x-content-type-options", "nosniff");
     c.header("referrer-policy", "no-referrer");
@@ -150,14 +151,26 @@ export function createApp(fetcher: Fetch = (url, init) => fetch(url, init)): Hon
     }),
   );
   app.get("/api/games/:id", (c) =>
-    signedIn(c, async (me) => {
-      const game = await readGame(c.env, me, c.req.param("id"));
+    signedIn(c, async () => {
+      const game = await readGame(c.env, c.req.param("id"));
       return game ? c.json({ game }) : missing(c);
     }),
   );
+  app.get("/api/join/:code", (c) =>
+    signedIn(c, async () => {
+      const code = c.req.param("code").toUpperCase();
+      const id = CODE.test(code) ? await findByCode(c.env.DB, code) : null;
+      return id ? c.json({ id }) : missing(c);
+    }),
+  );
+  app.get("/api/games/:id/live", (c) => {
+    // Browsers do not apply the usual cross-site rules to these connections, so check here.
+    if (c.req.header("upgrade") !== "websocket" || c.req.header("origin") !== new URL(c.req.url).origin) return c.json({ error: "wrong_origin" }, 403);
+    return signedIn(c, async (me) => (await connect(c.env, me, c.req.param("id"), c.req.raw)) ?? missing(c));
+  });
   app.get("/api/games/:id/log", (c) =>
-    signedIn(c, async (me) => {
-      const entries = await readLog(c.env, me, c.req.param("id"));
+    signedIn(c, async () => {
+      const entries = await readLog(c.env, c.req.param("id"));
       return entries ? c.json({ entries }) : missing(c);
     }),
   );

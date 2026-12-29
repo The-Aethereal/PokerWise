@@ -4,13 +4,14 @@ import { canonicalJSON, FIRST_PREVIOUS_HASH, hashEntry } from "../ledger/chain";
 import type { Entry, EntryBody, Lapsed, Person, Proposal, Row, Stored } from "../ledger/types";
 import { LEDGER_DAILY_LIMIT, PLACE_MAX, PROPOSAL_DAYS, REASON_MAX, SEMESTER_NAME_MAX } from "../shared/config";
 import type { LedgerAction, LedgerProblem, LedgerResponse, RowInput } from "../shared/ledger-api";
-import type { PlayerName } from "../shared/games";
+import type { PlayerName, TableMode } from "../shared/games";
 import { cleanText } from "../shared/nickname";
 
 export type LedgerResult = { ok: true } | { ok: false; problem: LedgerProblem };
 
 export interface FinishedGame {
   game: string;
+  mode: TableMode;
   startedAt: number;
   place: string | null;
   hands: number;
@@ -99,7 +100,7 @@ export class Ledger extends DurableObject<PokerWiseEnv> {
       if (semesters.some((s) => s.games.some((g) => g.result.game === rest.game))) return { ok: true };
       check(open, "no_semester");
       const by = await this.person(host);
-      return this.append(by, { type: "result", semester: open.seq, mode: "real-cards-one-phone", host: by, players: await this.rows(players), ...rest }, { ref: rest.game });
+      return this.append(by, { type: "result", semester: open.seq, host: by, players: await this.rows(players), ...rest }, { ref: rest.game });
     });
   }
 
