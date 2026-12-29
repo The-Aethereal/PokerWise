@@ -17,7 +17,7 @@ beforeAll(async () => {
   await env.DB.prepare(`INSERT INTO ledger_entries VALUES (1, 'semester_started', NULL, '{"seq":1,"at":0,"by":{"id":"x","name":"x"},"type":"semester_started","name":"Test term"}', 'x')`).run();
 });
 beforeEach(async () => {
-  await env.DB.batch(["screens", "hands", "game_players", "games", "sessions", "users"].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+  await env.DB.batch(["game_stats", "screens", "hands", "game_players", "games", "sessions", "users"].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   for (const id of "ABCDEFG") cookies[id] = `__Host-session=${await signIn(env.DB, { id, sub: id, email: `${id}@test.iitr.ac.in`, name: `Invented ${id}` }, Date.now())}`;
 });
 
@@ -314,6 +314,30 @@ describe("votes", () => {
     await runDurableObjectAlarm(table());
     expect((await now()).vote).toBeNull();
     expect((await events()).filter((e) => e.type === "vote").map((e) => e.passed)).toEqual([false, false]);
+  });
+
+  it("drops a vote about someone who has already gone, and never touches a seat it is not about", async () => {
+    await open("ABCD");
+    await ok("A", { type: "startVote", kind: "kick", player: "D" });
+    await ok("D", { type: "leave", player: "D" });
+    expect((await now()).vote).toBeNull();
+    // A newcomer's row exists a moment before the table knows them. A stranger's command must not delete it.
+    await env.DB.prepare("INSERT INTO game_players (game_id, user_id) VALUES (?, 'E')").bind(id).run();
+    await send("F", { type: "nudge", player: "E" });
+    expect(await env.DB.prepare("SELECT 1 AS here FROM game_players WHERE user_id = 'E'").first()).toEqual({ here: 1 });
+    const { vote } = await ok("A", { type: "startVote", kind: "kick", player: "C" });
+    await ok("B", { type: "ballot", vote: vote!.id, yes: true });
+    expect((await call("C", "/games/current")).game).toBeNull(); // voted out before the first hand, so free again
+  });
+
+  it("lets someone who was away come back during a pause", async () => {
+    await open("ABC");
+    await ok("A", { type: "deal" });
+    await later(WAIT.idle);
+    const { vote } = await ok("B", { type: "startVote", kind: "absent", player: "A" });
+    await ok("C", { type: "ballot", vote: vote!.id, yes: true });
+    await ok("A", { type: "pause", on: true });
+    expect((await ok("A", { type: "back", player: "A" })).state.seats[0]!.away).toBe(false);
   });
 
   it("keeps the chips of someone voted out, frees them to play elsewhere, and counts them at the end", async () => {

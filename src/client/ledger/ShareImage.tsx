@@ -4,6 +4,8 @@ import { fingerprint } from "../../ledger/chain";
 import { download } from "../download";
 import { chips, signed, useText, type TextKey } from "../i18n";
 import { BRAND } from "../Shell";
+import { awardLine, useSummary } from "./Night";
+import { useLedger } from "./store";
 import { gameTitle } from "./titles";
 
 const WIDTH = 1080;
@@ -18,6 +20,8 @@ export function ShareImage({ game, semester, hash }: { game: Game; semester: str
   const [file, setFile] = useState<File | null>(null);
   const [note, setNote] = useState<TextKey | null>(null);
   const title = gameTitle(t, game.result);
+  const { data } = useLedger();
+  const summary = useSummary(game.result.game);
 
   useEffect(() => {
     let current = true;
@@ -33,6 +37,7 @@ export function ShareImage({ game, semester, hash }: { game: Game; semester: str
         corrected: game.corrections.length > 0 ? t("game.corrected") : null,
         entry: t("game.entry", { number: game.latest }),
         code: fingerprint(hash),
+        awards: (summary?.awards ?? []).slice(0, 4).map((a) => awardLine(t, a, data?.names[a.player]?.realName ?? "")),
       });
       canvas.current.toBlob((blob) => current && blob && setFile(new File([blob], `${BRAND}-${game.latest}.png`, { type: "image/png" })), "image/png");
     };
@@ -43,7 +48,7 @@ export function ShareImage({ game, semester, hash }: { game: Game; semester: str
       current = false;
       themes.disconnect();
     };
-  }, [game, semester, hash, title, t]);
+  }, [game, semester, hash, title, t, summary]);
 
   const canShare = file !== null && typeof navigator.canShare === "function" && navigator.canShare({ files: [file] });
   const canCopy = typeof ClipboardItem === "function" && Boolean(navigator.clipboard?.write);
@@ -100,6 +105,7 @@ interface Picture {
   corrected: string | null;
   entry: string;
   code: string;
+  awards: { title: string; line: string }[];
 }
 
 function draw(canvas: HTMLCanvasElement, p: Picture): void {
@@ -107,7 +113,8 @@ function draw(canvas: HTMLCanvasElement, p: Picture): void {
   const top = 330;
   const bottom = top + 70 + rows.length * ROW;
   canvas.width = WIDTH;
-  canvas.height = bottom + 210;
+  const awards = p.awards.length > 0 ? 40 + p.awards.length * 92 : 0;
+  canvas.height = bottom + 210 + awards;
   const c = canvas.getContext("2d")!;
   const style = getComputedStyle(document.documentElement);
   // Only the five base colours, which every browser's canvas understands.
@@ -163,6 +170,12 @@ function draw(canvas: HTMLCanvasElement, p: Picture): void {
     write(signed(net), columns[2], y + 52, bold, 42, net > 0 ? accent : text, "right", 145);
   });
 
-  write(p.entry, 70, bottom + 110, plain, 34, text, "left", 500, 0.85);
-  write(p.code, 70, bottom + 160, '600 SIZE ui-monospace, "Roboto Mono", Menlo, monospace', 44, accent);
+  p.awards.forEach(({ title, line }, i) => {
+    const y = bottom + 100 + i * 92;
+    write(title, 70, y, display, 40, accent, "left", WIDTH - 140);
+    write(line, 70, y + 38, plain, 30, text, "left", WIDTH - 140, 0.85);
+  });
+
+  write(p.entry, 70, bottom + awards + 110, plain, 34, text, "left", 500, 0.85);
+  write(p.code, 70, bottom + awards + 160, '600 SIZE ui-monospace, "Roboto Mono", Menlo, monospace', 44, accent);
 }

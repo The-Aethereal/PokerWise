@@ -13,6 +13,7 @@ interface UserRow {
   theme: string;
   language: string;
   backup: string | null;
+  share_style: number;
 }
 
 export interface Identity {
@@ -54,7 +55,7 @@ export async function userForToken(db: D1Database, token: string, now: number, f
   // Admins are recognised by player ID. Email addresses follow a pattern, so they decide nothing here.
   const row = await db
     .prepare(
-      `SELECT u.id, u.email, u.real_name, u.nickname, u.theme, u.language,
+      `SELECT u.id, u.email, u.real_name, u.nickname, u.theme, u.language, u.share_style,
          (SELECT body FROM ledger_entries WHERE type = 'backup_admin' ORDER BY seq DESC LIMIT 1) AS backup
        FROM sessions s JOIN users u ON u.id = s.user_id
        WHERE s.token_hash = ? AND s.expires_at > ?`,
@@ -70,6 +71,7 @@ export async function userForToken(db: D1Database, token: string, now: number, f
     email: row.email,
     theme: THEMES.includes(row.theme as Theme) ? (row.theme as Theme) : DEFAULT_THEME,
     language: row.language,
+    shareStyle: row.share_style === 1,
     admin: row.id === firstAdmin ? "first" : row.id === backup?.id ? "backup" : null,
   };
 }
@@ -78,13 +80,15 @@ export interface Preferences {
   nickname?: string | null | undefined;
   theme?: Theme | undefined;
   language?: string | undefined;
+  shareStyle?: boolean | undefined;
 }
 
 export async function savePreferences(db: D1Database, userId: string, p: Preferences): Promise<void> {
-  const columns = (["nickname", "theme", "language"] as const).filter((c) => p[c] !== undefined);
-  if (columns.length === 0) return;
+  const values = { nickname: p.nickname, theme: p.theme, language: p.language, share_style: p.shareStyle === undefined ? undefined : Number(p.shareStyle) };
+  const changes = Object.entries(values).filter(([, value]) => value !== undefined);
+  if (changes.length === 0) return;
   await db
-    .prepare(`UPDATE users SET ${columns.map((c) => `${c} = ?`).join(", ")} WHERE id = ?`)
-    .bind(...columns.map((c) => p[c] ?? null), userId)
+    .prepare(`UPDATE users SET ${changes.map(([column]) => `${column} = ?`).join(", ")} WHERE id = ?`)
+    .bind(...changes.map(([, value]) => value ?? null), userId)
     .run();
 }

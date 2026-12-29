@@ -4,7 +4,7 @@ import { balances, detailed, simplified, type Semester } from "../../ledger/book
 import { toCSV } from "../../ledger/csv";
 import { fingerprint } from "../../ledger/chain";
 import { Chip } from "../art/Chip";
-import { translate, useText } from "../i18n";
+import { chips, signed, translate, useText } from "../i18n";
 import { download } from "../download";
 import { Amount, GameRow, useSemester, Who, WithLedger } from "../ledger/common";
 import { useLedger, type LedgerData } from "../ledger/store";
@@ -14,6 +14,7 @@ const TABS = [
   { path: "/ledger", text: "ledger.balances" },
   { path: "/ledger/debts", text: "ledger.debts" },
   { path: "/ledger/games", text: "ledger.games" },
+  { path: "/ledger/leaders", text: "ledger.leaders" },
 ] as const;
 export type Tab = (typeof TABS)[number]["path"];
 
@@ -69,6 +70,8 @@ function Loaded({ data, tab }: { data: LedgerData; tab: Tab }) {
             <Balances semester={semester} />
           ) : tab === "/ledger/debts" ? (
             <Debts semester={semester} />
+          ) : tab === "/ledger/leaders" ? (
+            <Leaders semester={semester} data={data} />
           ) : (
             <Games semester={semester} data={data} />
           )}
@@ -155,6 +158,52 @@ function Debts({ semester }: { semester: Semester }) {
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+function Leaders({ semester, data }: { semester: Semester; data: LedgerData }) {
+  const t = useText();
+  const [all, setAll] = useState(false);
+  const games = all ? data.book.semesters.flatMap((s) => s.games) : semester.games;
+  const rows = balances(games).map((b) => {
+    const nights = games.flatMap((g) => g.nets.filter((n) => n.id === b.id).map((n) => n.change));
+    return { ...b, games: nights.length, best: Math.max(...nights) };
+  });
+  return (
+    <section className="ledger-section">
+      <div className="switch" role="group" aria-label={t("leaders.which")}>
+        <button type="button" aria-pressed={!all} onClick={() => setAll(false)}>
+          {semester.name}
+        </button>
+        <button type="button" aria-pressed={all} onClick={() => setAll(true)}>
+          {t("leaders.all")}
+        </button>
+      </div>
+      <table className="net">
+        <thead>
+          <tr>
+            <th scope="col">{t("net.player")}</th>
+            <th scope="col">{t("ledger.games")}</th>
+            <th scope="col">{t("leaders.best")}</th>
+            <th scope="col">{t("net.net")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id}>
+              <th scope="row">
+                <Link href={`/ledger/player/${encodeURIComponent(r.id)}?s=${semester.seq}`}>
+                  <Who person={r} />
+                </Link>
+              </th>
+              <td>{chips(r.games)}</td>
+              <td>{signed(r.best)}</td>
+              <td className={r.change > 0 ? "up" : undefined}>{signed(r.change)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </section>
   );
 }

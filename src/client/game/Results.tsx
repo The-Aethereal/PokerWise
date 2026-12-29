@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import type { GameView } from "../../shared/games";
+import { Night } from "../ledger/Night";
 import { ShareImage } from "../ledger/ShareImage";
 import { useLedger } from "../ledger/store";
 import { Names } from "../art/Names";
@@ -56,6 +57,7 @@ export function Results({ game }: { game: GameView }) {
       <Net game={game} />
       <p className="help">{t("results.zero")}</p>
       {expected && looks > 5 && <p className="status problem">{t("results.waiting")}</p>}
+      {recorded && data && <Night game={game.id} data={data} />}
       {recorded && <ShareImage game={recorded} semester={semester!.name} hash={data!.entries[recorded.latest - 1]!.hash} />}
       <Link className="button" href={recorded ? `/ledger/game/${recorded.seq}` : "/"}>
         {t(recorded ? "results.ledger" : "results.done")}

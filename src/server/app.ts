@@ -12,6 +12,7 @@ import { randomToken, sha256 } from "./bytes";
 import { checkEligibility } from "./eligibility";
 import { CODE, connect, connectScreen, currentGame, findByCode, linkScreen, listMembers, readGame, readLog, readScreen, SCREEN_TOKEN, sendCommand, startGame, takeOver } from "./games";
 import { readLedger, theLedger } from "./ledger";
+import { readHands, readStats, readSummary } from "./history";
 import { authorizeUrl, exchangeCode, googleKeys, verifyIdToken, type Fetch, type GoogleClient } from "./google";
 import { testPlayer } from "./test-login";
 
@@ -26,6 +27,7 @@ const COOKIE = { path: "/", secure: true, httpOnly: true, sameSite: "Lax" } as c
 const PreferencesBody = z.strictObject({
   nickname: z.string().max(500).nullable().optional(),
   theme: z.enum(THEMES).optional(),
+  shareStyle: z.boolean().optional(),
   language: z.string().regex(/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/).optional(),
 });
 
@@ -183,11 +185,19 @@ export function createApp(fetcher: Fetch = (url, init) => fetch(url, init)): Hon
     return (await connectScreen(c.env, c.req.param("token"), c.req.raw)) ?? missing(c);
   });
   app.get("/api/games/:id/log", (c) =>
-    signedIn(c, async () => {
-      const entries = await readLog(c.env, c.req.param("id"));
+    signedIn(c, async (me) => {
+      const entries = await readLog(c.env, me, c.req.param("id"));
       return entries ? c.json({ entries }) : missing(c);
     }),
   );
+  app.get("/api/games/:id/hands", (c) =>
+    signedIn(c, async (me) => {
+      const hands = await readHands(c.env, me, c.req.param("id"));
+      return hands ? c.json({ hands }) : missing(c);
+    }),
+  );
+  app.get("/api/games/:id/summary", (c) => signedIn(c, async () => c.json(await readSummary(c.env.DB, c.req.param("id")))));
+  app.get("/api/players/:id/stats", (c) => signedIn(c, async (me) => c.json(await readStats(c.env.DB, me, c.req.param("id")))));
   app.post("/api/games/:id/commands", (c) =>
     signedIn(c, async (me) => {
       const body = CommandBody.safeParse(await c.req.json().catch(() => null));

@@ -4,6 +4,7 @@ import type { GameState } from "../../engine/types";
 import type { TableCommand } from "../../shared/games";
 import { Names } from "../art/Names";
 import { chips, useText } from "../i18n";
+import { useHints } from "../learn/hints";
 import { Sheet } from "../Sheet";
 import type { GameControl } from "./useGame";
 
@@ -15,6 +16,7 @@ export function Betting({ control, own }: { control: GameControl; own?: boolean 
   const [raising, setRaising] = useState(false);
   const [allIn, setAllIn] = useState<{ command: TableCommand; amount: number } | null>(null);
   const can = options(state)!;
+  const hints = useHints();
   useEffect(() => {
     setRaising(false);
     setAllIn(null);
@@ -67,7 +69,7 @@ export function Betting({ control, own }: { control: GameControl; own?: boolean 
               </button>
             )}
           </div>
-          <p className="help">{explain(t, can, opening)}</p>
+          {hints && <p className="help">{explain(t, can, opening)}</p>}
         </>
       )}
       {allIn && (

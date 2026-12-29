@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import type { Me } from "../../shared/api";
 import { dealsCards } from "../../shared/config";
-import { BackIcon, ChatIcon, MenuIcon, UndoIcon } from "../art/icons";
+import { BackIcon, ChatIcon, HelpIcon, MenuIcon, UndoIcon } from "../art/icons";
 import { Between } from "../game/Between";
 import { Betting } from "../game/Betting";
 import { ChatSheet, ChatToast } from "../game/Chat";
@@ -16,11 +16,12 @@ import { BlindsSheet, EndSheet, LogSheet, PlayersSheet, RebuySheet } from "../ga
 import { Showdown } from "../game/Showdown";
 import { useGame, useScreenAwake, type GameControl } from "../game/useGame";
 import { useText } from "../i18n";
+import { HelpSheet } from "../learn/Help";
 import { Sheet } from "../Sheet";
 import { BRAND, Shell } from "../Shell";
 
 type Item = "invite" | "players" | "blinds" | "pause" | "log" | "chat" | "end";
-type Open = "menu" | "fair" | Item | { rebuy: string } | null;
+type Open = "menu" | "fair" | "help" | Item | { rebuy: string } | null;
 const ONE_PHONE_MENU: Item[] = ["players", "blinds", "log", "end"];
 const OWN_MENU: Item[] = ["invite", "players", "chat", "log"];
 const HOST_MENU: Item[] = ["invite", "players", "chat", "blinds", "pause", "log", "end"];
@@ -106,6 +107,9 @@ function Table({ control, me, own, play }: { control: GameControl; me: string; o
             {unread && open !== "chat" && <span className="unread" />}
           </button>
         )}
+        <button className="icon-button" type="button" aria-label={t("help.title")} onClick={() => setOpen("help")}>
+          <HelpIcon />
+        </button>
         <button className="icon-button" type="button" aria-label={t("game.menu")} onClick={() => setOpen(mine || own ? "menu" : "log")}>
           <MenuIcon />
         </button>
@@ -129,9 +133,9 @@ function Table({ control, me, own, play }: { control: GameControl; me: string; o
             )}
           </div>
         )}
-        {control.nudgedBy && (
+        {control.nudged && (
           <p className="panel-notice" role="alert">
-            {t("wait.nudged", { name: game.names[control.nudgedBy]?.realName ?? "" })}
+            {t("wait.nudged", { name: game.names[control.nudged.by]?.realName ?? "" })}
           </p>
         )}
         {own ? (
@@ -156,6 +160,7 @@ function Table({ control, me, own, play }: { control: GameControl; me: string; o
           ))}
         </Sheet>
       )}
+      {open === "help" && <HelpSheet onClose={close} />}
       {open === "fair" && <FairSheet game={game} play={play} me={me} onClose={close} />}
       {open === "invite" && game.code && <InviteSheet code={game.code} onClose={close} />}
       {open === "chat" && <ChatSheet control={control} me={me} onClose={close} />}

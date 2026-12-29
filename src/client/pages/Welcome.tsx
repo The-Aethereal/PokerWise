@@ -34,6 +34,9 @@ export function Welcome() {
           <Link className="text-link" href="/screen">
             {t("screen.use")}
           </Link>
+          <Link className="text-link" href="/fair">
+            {t("fairPage.link")}
+          </Link>
           <Link className="text-link" href="/privacy">
             {t("privacy.link")}
           </Link>

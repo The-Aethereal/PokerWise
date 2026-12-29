@@ -9,6 +9,7 @@ import { CHAT_MAX, dealsCards, WAIT } from "../shared/config";
 import { SealMessage } from "../shared/games";
 import type { ChatMessage, CommandBody, GameProblem, HandRecord, LiveMessage, LogEntry, LogEvent, PlayerName, TableCommand, TableMode, TableView, Vote, VoteKind } from "../shared/games";
 import { cleanText } from "../shared/nickname";
+import { tallyHand, type Tallies } from "../stats/tally";
 import { dealCards, isProven, sealDecks, sha256, type Dealt, type Sealed } from "./dealer";
 
 interface Saved extends Recorded {
@@ -34,6 +35,8 @@ interface Saved extends Recorded {
   runOutAt: number | null;
   /** The last hands, still open to undo. Older ones are filed in D1. */
   hands: HandLog[];
+  /** How everyone has played, counted from filed hands. */
+  tallies: Tallies;
 }
 
 interface Seal {
@@ -74,7 +77,7 @@ export interface NewTable extends NewGame {
   names: Record<string, PlayerName>;
 }
 
-export type CommandResult = { ok: true; view: TableView } | { ok: false; problem: GameProblem; view: TableView };
+export type CommandResult = { ok: true; view: TableView; removed: string | null } | { ok: false; problem: GameProblem; view: TableView; removed: null };
 
 const REMEMBERED_IDS = 100;
 const CHAT_KEPT = 50;
@@ -135,6 +138,7 @@ export class Table extends DurableObject<PokerWiseEnv> {
         cards: null,
         runOutAt: null,
         hands: [],
+        tallies: {},
       };
       this.save(saved, by, [{ type: "start", buyIn: game.buyIn, ...game.blinds }]);
       return { ok: true };
@@ -156,27 +160,34 @@ export class Table extends DurableObject<PokerWiseEnv> {
 
   async command({ id, turn, command }: CommandBody, by: string, name: PlayerName): Promise<CommandResult> {
     const saved = this.load();
-    if (saved.seen.includes(id)) return { ok: true, view: this.viewFor(saved, by) };
+    const subject = saved.vote?.player ?? null;
+    let removed: string | null = null;
+    if (saved.seen.includes(id)) return { ok: true, view: this.viewFor(saved, by), removed: null };
     try {
       if (TIMED.has(command.type) && turn !== saved.turn) throw new Refusal("stale");
       this.slowDown(by, command.type === "chat" ? "chat" : "move", command.type === "chat" ? 5 : saved.mode === "real-cards-one-phone" ? 60 : 20); // one person taps for the whole table
       this.mayDo(saved, by, command);
       if (command.type === "join") saved.names[by === command.player ? by : command.player] ??= name;
       const events = this.carryOut(saved, by, command);
+      if (subject && !isSeated(saved, subject)) removed = subject;
       saved.seen = [...saved.seen, id].slice(-REMEMBERED_IDS);
       this.save(saved, by, events);
     } catch (error) {
-      if (error instanceof RuleError || error instanceof Refusal) return { ok: false, problem: error.problem, view: this.viewFor(this.load(), by) };
+      if (error instanceof RuleError || error instanceof Refusal) return { ok: false, problem: error.problem, view: this.viewFor(this.load(), by), removed: null };
       throw error;
     }
     await this.afterChange();
-    return { ok: true, view: this.viewFor(this.load(), by) };
+    return { ok: true, view: this.viewFor(this.load(), by), removed };
   }
 
   /** The Worker has already recorded the new host in D1. */
   async setHost(player: string, event: "takeover" | "host"): Promise<void> {
     this.save({ ...this.load(), host: player }, player, [{ type: event, player }]);
     this.showEveryone();
+  }
+
+  tallies(): Tallies {
+    return this.load().tallies;
   }
 
   log(): LogEntry[] {
@@ -370,6 +381,13 @@ export class Table extends DurableObject<PokerWiseEnv> {
         saved.paused = c.on;
         saved.turnSince = now;
         events.push({ type: c.on ? "pause" : "resume" });
+        if (c.on && saved.seal) {
+          saved.seal = null; // someone starts the hand again after the pause
+          this.ctx.storage.kv.delete("secret");
+        }
+        // The rest of an all-in board waits too.
+        if (c.on) saved.runOutAt = null;
+        else if (saved.cards && saved.state.phase === "showdown") saved.runOutAt = now + WAIT.runOut;
         break;
       case "chat": {
         const text = cleanText(c.text, CHAT_MAX);
@@ -394,7 +412,7 @@ export class Table extends DurableObject<PokerWiseEnv> {
         }
         // Real cards: falls through to the rules.
       default:
-        must(!saved.paused || c.type === "blinds" || c.type === "end" || c.type === "join" || c.type === "sitOut" || c.type === "sitIn" || c.type === "rebuy", "paused");
+        must(!saved.paused || c.type === "blinds" || c.type === "end" || c.type === "join" || c.type === "sitOut" || c.type === "sitIn" || c.type === "back" || c.type === "rebuy", "paused");
         this.play(saved, c, events);
         if (c.type === "join" && isLive(saved.mode) && !this.isHere(c.player)) saved.gone[c.player] = now;
     }
@@ -406,7 +424,7 @@ export class Table extends DurableObject<PokerWiseEnv> {
   private play(saved: Saved, command: Command, events: LogEvent[]): void {
     const moment = () => JSON.stringify([saved.state.phase, saved.state.hand]);
     const before = moment();
-    const stacks = saved.state.seats.map(({ id, stack }) => ({ id, stack }));
+    const stacks = saved.state.seats.map(({ id, stack, boughtIn }) => ({ id, stack, boughtIn }));
     const steps = saved.past.length;
     const { next, events: more } = record(saved, command);
     Object.assign(saved, next);
@@ -433,6 +451,7 @@ export class Table extends DurableObject<PokerWiseEnv> {
     else if (state.seats.length > 1) this.play(saved, { type: "unseat", player }, events);
     else this.play(saved, { type: "end" }, events); // the last one turns off the light
     delete saved.gone[player];
+    if (saved.vote?.player === player) saved.vote = null; // nothing left to decide
   }
 
   // ---- dealing, when the app has the cards (brief, section 7)
@@ -471,7 +490,8 @@ export class Table extends DurableObject<PokerWiseEnv> {
         this.startAgain(saved, silent, events);
         return true;
       }
-      seal.asked = committed; // a phone that never answered is simply left out
+      for (const player of silent) events.push({ type: "leftOut", player });
+      seal.asked = committed; // the hand goes on without a phone that never answered, but not without saying so
       seal.stage = "reveal";
       seal.until = Date.now() + WAIT.seal;
       return true;
@@ -484,6 +504,7 @@ export class Table extends DurableObject<PokerWiseEnv> {
     }
     // Someone may have sat down, left or run out of chips in the meantime.
     if (JSON.stringify(dealingOrder(saved.state)) !== JSON.stringify(seal.order)) {
+      events.push({ type: "playersChanged" });
       this.startAgain(saved, [], events);
       return true;
     }
@@ -522,7 +543,7 @@ export class Table extends DurableObject<PokerWiseEnv> {
       this.openBoard(saved, dealt, Math.max(cards.board.length, BOARD[state.hand!.street]), events);
       const live = state.seats.filter((s) => s.dealtIn && !s.folded);
       if (state.hand!.cardsToCome > 0 || live.some((s) => s.stack === 0)) for (const { id } of live) this.turnOver(saved, dealt, id, events);
-      if (cards.board.length < 5) saved.runOutAt ??= Date.now() + WAIT.runOut;
+      if (cards.board.length < 5) saved.runOutAt ??= saved.paused ? null : Date.now() + WAIT.runOut;
       else if (saved.runOutAt === null) this.awardPots(saved, dealt, events);
       return;
     }
@@ -591,9 +612,9 @@ export class Table extends DurableObject<PokerWiseEnv> {
 
   // ---- keeping finished hands
 
-  private keepHand(saved: Saved, command: Command, stacks: { id: string; stack: number }[], more: LogEvent[], stepAdded: boolean): void {
+  private keepHand(saved: Saved, command: Command, stacks: HandRecord["seats"], more: LogEvent[], stepAdded: boolean): void {
     if (command.type === "deal") {
-      saved.hands.push({ number: saved.state.handNumber, at: Date.now(), mode: saved.mode, button: saved.state.button, seats: stacks, events: more, cards: saved.cards, marks: [] });
+      saved.hands.push({ number: saved.state.handNumber, at: Date.now(), mode: saved.mode, button: saved.state.button, seats: stacks, dealt: saved.state.seats.filter((s) => s.dealtIn || more.some((e) => "player" in e && e.player === s.id && e.type !== "dealt")).map((s) => s.id), events: more, cards: saved.cards, marks: [] });
       this.fileHands(saved, 2); // undo can still reach the hand before this one
       return;
     }
@@ -608,6 +629,7 @@ export class Table extends DurableObject<PokerWiseEnv> {
   private fileHands(saved: Saved, keep: number): void {
     while (saved.hands.length > keep) {
       const { marks: _, ...hand } = saved.hands.shift()!;
+      saved.tallies = tallyHand(saved.tallies, hand);
       this.ctx.storage.sql.exec("INSERT OR REPLACE INTO unfiled (number, body) VALUES (?, ?)", hand.number, JSON.stringify(hand));
     }
   }
@@ -787,7 +809,7 @@ export class Table extends DurableObject<PokerWiseEnv> {
     const saved = this.ctx.storage.kv.get<Saved>("game");
     if (!saved) throw new Error("this table has no game");
     // Games started before live tables existed lack the newer fields.
-    const older = { mode: "real-cards-one-phone" as const, code: null, host: "", names: {}, turn: saved.version, turnSince: saved.startedAt, gone: {}, paused: false, vote: null, claims: {}, disagreed: false, seal: null, cards: null, runOutAt: null, hands: [] };
+    const older = { mode: "real-cards-one-phone" as const, code: null, host: "", names: {}, turn: saved.version, turnSince: saved.startedAt, gone: {}, paused: false, vote: null, claims: {}, disagreed: false, seal: null, cards: null, runOutAt: null, hands: [], tallies: {} };
     return { ...older, ...saved };
   }
 

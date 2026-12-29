@@ -1,6 +1,6 @@
 import { Component, useEffect, useRef, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
-import { LedgerIcon, PlayIcon, YouIcon } from "./art/icons";
+import { HelpIcon, LedgerIcon, PlayIcon, YouIcon } from "./art/icons";
 import { translate, useText } from "./i18n";
 import { LedgerAlarm } from "./ledger/CheckPage";
 import { useWaiting } from "./ledger/store";
@@ -61,6 +61,9 @@ export function Shell({ children }: { children: ReactNode }) {
       </a>
       <header>
         <Wordmark />
+        <Link className="icon-button header-help" href="/help" aria-label={t("help.title")}>
+          <HelpIcon />
+        </Link>
         <nav aria-label={t("nav.label")}>
           {TABS.map(({ href, text, Icon }) => (
             <Link key={href} href={href} aria-current={isIn(path, href) ? "page" : undefined}>

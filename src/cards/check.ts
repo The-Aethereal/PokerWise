@@ -3,17 +3,19 @@
  * browser's own SHA-256. Read it from top to bottom to see exactly what is proven.
  *
  *  1. Before the hand, the server shuffles two decks and publishes one hash (a Merkle root) of each.
- *  2. Each phone picks a secret number and sends only its hash. Then all phones reveal their numbers.
+ *  2. Each phone picks a secret number and sends only its hash. The full list of hashes goes to every
+ *     phone, which remembers it. Only then do the phones reveal their numbers.
  *  3. P = SHA-256(rootA | rootB | hand id | the numbers in dealing order). Nobody can know P earlier.
  *  4. The first bit of P chooses the deck. P also shuffles the 52 positions. The first card dealt is
  *     the one at the first position, and so on: one card each, a second card each, then the board.
  *  5. The other deck is opened. It must hold 52 different cards, so a faked deck is caught half the time.
- *  6. Every card a player may see comes with a proof that it was sealed at its position.
+ *  6. Every card a player may see comes with a proof that it was sealed at its position, and that
+ *     position must be the one the shuffle gives to that player, or to that place on the board.
  */
 import type { FairRecord, SeenCard } from "./fair";
 
-export type FairProblem = "changed_decks" | "bad_commit" | "missing_me" | "no_values" | "bad_deck" | "bad_card";
-export type FairResult = { ok: true; cards: number } | { ok: false; problem: FairProblem; card?: string };
+export type FairProblem = "changed_decks" | "changed_list" | "bad_commit" | "missing_me" | "no_values" | "bad_deck" | "bad_card";
+export type FairResult = { ok: true; cards: number; took: boolean } | { ok: false; problem: FairProblem; card?: string };
 
 async function sha256(text: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
@@ -73,20 +75,49 @@ async function shuffledPositions(p: string): Promise<number[]> {
   return positions;
 }
 
+/** What this browser saw before it gave away its number. From then on, none of it may change. */
+export interface Promised {
+  roots: FairRecord["roots"];
+  order: string[];
+  commits: Record<string, string>;
+}
+
+/** This browser's part in the shuffle. */
+export interface MyPart {
+  player: string;
+  value: string;
+  promised: Promised;
+}
+
+/** Every card this browser was shown, and where it was shown. */
+export interface CardsSeen {
+  mine: { player: string; cards: SeenCard[] } | null;
+  board: SeenCard[];
+  shown: Record<string, SeenCard[]>;
+}
+
+const same = (a: Record<string, string>, b: Record<string, string>) => Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => a[k] === b[k]);
+
 /**
- * Checks one hand. `mine` is the number this browser chose and the roots it had
- * been shown by then, if it took part. `cards` are the cards it was
- * shown: its own, the board, and any that others turned over.
+ * Checks one hand. Without `part` it still proves the decks and the places, but not that anyone
+ * independent took part in the shuffle, and `took` says so.
  */
-export async function checkHand(fair: FairRecord, mine: { player: string; value: string; roots: FairRecord["roots"] } | null, cards: SeenCard[]): Promise<FairResult> {
+export async function checkHand(fair: FairRecord, part: MyPart | null, seen: CardsSeen): Promise<FairResult> {
   const { handId, roots, order, commits, values, unused } = fair;
+
+  // Nothing may differ from what was on the table when this phone gave away its number. Otherwise
+  // someone could add a number, or move a player, after seeing everyone else's.
+  if (part) {
+    const { promised, player, value } = part;
+    if (promised.roots.A !== roots.A || promised.roots.B !== roots.B) return { ok: false, problem: "changed_decks" };
+    if (!same(promised.commits, commits) || promised.order.join() !== order.join()) return { ok: false, problem: "changed_list" };
+    if (values[player] !== value) return { ok: false, problem: "missing_me" };
+  }
   const taking = order.filter((id) => commits[id] !== undefined);
-  if (taking.length === 0) return { ok: false, problem: "no_values" };
+  if (taking.length === 0 || taking.length !== Object.keys(commits).length || new Set(order).size !== order.length) return { ok: false, problem: "no_values" };
   for (const id of taking) {
     if ((await sha256(values[id] ?? "")) !== commits[id]) return { ok: false, problem: "bad_commit" };
   }
-  if (mine && (mine.roots.A !== roots.A || mine.roots.B !== roots.B)) return { ok: false, problem: "changed_decks" };
-  if (mine && values[mine.player] !== mine.value) return { ok: false, problem: "missing_me" };
 
   const p = await sha256([roots.A, roots.B, handId, ...taking.map((id) => values[id]!)].join("|"));
   const deck = parseInt(p[0]!, 16) < 8 ? "A" : "B";
@@ -97,15 +128,25 @@ export async function checkHand(fair: FairRecord, mine: { player: string; value:
     return { ok: false, problem: "bad_deck" };
   }
 
+  // Each card must come from exactly the place that belongs to its player, or to the board.
+  const places: [SeenCard, number | undefined][] = seen.board.map((c, i) => [c, i < 10 ? boardStart(fair) + i : undefined]);
+  const hands = Object.entries(seen.shown);
+  if (seen.mine) hands.push([seen.mine.player, seen.mine.cards]);
+  for (const [player, two] of hands) two.forEach((c, i) => places.push([c, dealtTo(fair, player)[i]]));
+
   const positions = await shuffledPositions(p);
-  const seen = new Set<string>();
-  for (const { dealt, card, salt, proof } of cards) {
-    const position = positions[dealt];
-    const leaf = position === undefined ? "" : await sealed(handId, deck, position, card, salt);
-    if (seen.has(card) || (await rootFrom(leaf, position ?? 0, proof)) !== roots[deck]) return { ok: false, problem: "bad_card", card };
-    seen.add(card);
+  const byPlace = new Map<number, string>();
+  for (const [{ dealt, card, salt, proof }, place] of places) {
+    const bad = { ok: false, problem: "bad_card", card } as const;
+    if (place === undefined || dealt !== place) return bad;
+    const position = positions[place]!;
+    if ((await rootFrom(await sealed(handId, deck, position, card, salt), position, proof)) !== roots[deck]) return bad;
+    // A player's own cards may also be on show. Then both must be the same card.
+    if (byPlace.has(place) && byPlace.get(place) !== card) return bad;
+    byPlace.set(place, card);
   }
-  return { ok: true, cards: cards.length };
+  if (new Set(byPlace.values()).size !== byPlace.size) return { ok: false, problem: "bad_card" };
+  return { ok: true, cards: byPlace.size, took: part !== null };
 }
 
 /** Which cards of the deal belong to a player, and which to the board. */

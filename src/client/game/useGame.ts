@@ -17,8 +17,7 @@ export interface GameControl {
   /** False while the live connection is down. */
   live: boolean;
   /** Who is waiting for this player, after a nudge. */
-  nudgedBy: string | null;
-  clearNudge: () => void;
+  nudged: { by: string; at: number } | null;
   /** Add this to the phone's clock to get the table's. */
   clockOffset: number;
   /** Speaks over the live connection. Only for the shuffle. */
@@ -33,7 +32,7 @@ export function useGame(id: string): { control: GameControl | null; missing: boo
   const [problem, setProblem] = useState<TextKey | null>(null);
   const [waiting, setWaiting] = useState<CommandBody | null>(null);
   const [chat, setChat] = useState<ChatMessage[]>([]);
-  const [nudgedBy, setNudgedBy] = useState<string | null>(null);
+  const [nudged, setNudged] = useState<{ by: string; at: number } | null>(null);
   const [clockOffset, setClockOffset] = useState(0);
   const working = useRef(false); // a second tap can come before React draws the busy state
 
@@ -57,13 +56,17 @@ export function useGame(id: string): { control: GameControl | null; missing: boo
   }, [id, take]);
   useEffect(() => void reload(), [reload]);
 
+  // Whatever they were waiting for has happened.
+  const turn = game?.turn;
+  useEffect(() => setNudged(null), [turn]);
+
   const socket = useRef<WebSocket | null>(null);
   const say = useCallback((message: SealMessage) => {
     if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify(message));
   }, []);
   const live = useLive(game !== null && game.state.phase !== "ended" ? `/api/games/${id}/live` : null, (message) => {
     if (message.type === "game") take(message.game);
-    else if (message.type === "nudge") setNudgedBy(message.by);
+    else if (message.type === "nudge") setNudged({ by: message.by, at: Date.now() });
     else setChat((old) => [...old, ...message.messages.filter((m) => !old.some((o) => o.seq === m.seq))].slice(-50));
   }, socket);
 
@@ -73,7 +76,6 @@ export function useGame(id: string): { control: GameControl | null; missing: boo
     setBusy(true);
     setProblem(null);
     setWaiting(null);
-    setNudgedBy(null);
     try {
       take(await work());
       return true;
@@ -99,8 +101,7 @@ export function useGame(id: string): { control: GameControl | null; missing: boo
     takeOver: () => void run(() => takeOver(id), () => {}),
     chat,
     live,
-    nudgedBy,
-    clearNudge: () => setNudgedBy(null),
+    nudged,
     clockOffset,
     say,
   };

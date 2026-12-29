@@ -19,7 +19,7 @@ beforeAll(async () => {
   await env.DB.prepare(`INSERT INTO ledger_entries VALUES (1, 'semester_started', NULL, '{"seq":1,"at":0,"by":{"id":"x","name":"x"},"type":"semester_started","name":"Test term"}', 'x')`).run();
 });
 beforeEach(async () => {
-  await env.DB.batch(["screens", "hands", "game_players", "games", "sessions", "users"].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+  await env.DB.batch(["game_stats", "screens", "hands", "game_players", "games", "sessions", "users"].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   for (const letter of "ABCDEF") {
     const token = await signIn(env.DB, { sub: letter, email: `${letter}@test.iitr.ac.in`, name: `Invented ${letter}` }, Date.now());
     const { id } = (await env.DB.prepare("SELECT id FROM users WHERE google_sub = ?").bind(letter).first<{ id: string }>())!;
@@ -142,7 +142,7 @@ describe("playing", () => {
     while (game.state.phase === "betting") ({ game } = await send("A", game, { type: "fold", player: options(game.state)!.player }));
     ({ game } = await send("A", game, { type: "end" }));
     const row = await env.DB.prepare("SELECT result, ended_at FROM games").first<{ result: string; ended_at: number }>();
-    expect(JSON.parse(row!.result)).toEqual({ hands: 1, players: [{ id: id("A"), boughtIn: 500, stack: 500 }, { id: id("B"), boughtIn: 500, stack: 490 }, { id: id("C"), boughtIn: 500, stack: 510 }] });
+    expect(JSON.parse(row!.result)).toEqual({ hands: 1, buyIn: 500, players: [{ id: id("A"), boughtIn: 500, stack: 500 }, { id: id("B"), boughtIn: 500, stack: 490 }, { id: id("C"), boughtIn: 500, stack: 510 }] });
     expect((await call("A", "/games/current")).game).toBeNull();
     expect((await call("B", `/games/${game.id}`)).game.state.phase).toBe("ended");
     expect((await send("A", game, { type: "deal" })).status).toBe(409);

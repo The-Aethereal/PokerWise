@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MAX_CHIPS, MAX_PLAYERS } from "../engine/engine";
+import type { Award, Style } from "../stats/tally";
 import { TABLE_MODES, type TableMode } from "./config";
 import type { FairRecord, SeenCard } from "../cards/fair";
 import type { GameEvent, GameState, Problem } from "../engine/types";
@@ -76,7 +77,9 @@ export type LogEvent =
   | { type: "board"; cards: string[] }
   | { type: "show"; player: string; cards: string[] }
   /** A phone stopped answering while the cards were being dealt, so everything started again without it. */
-  | { type: "redeal"; player: string };
+  | { type: "redeal" | "leftOut"; player: string }
+  /** Someone sat down or got up during the shuffle, so it had to start again. */
+  | { type: "playersChanged" };
 
 export interface LogEntry {
   seq: number;
@@ -171,10 +174,25 @@ export interface HandRecord {
   at: number;
   mode: TableMode;
   button: string;
-  /** Everyone at the table, with their chips before the hand. */
-  seats: { id: string; stack: number }[];
+  /** Everyone at the table, with their chips before the hand and what they had bought by then. */
+  seats: { id: string; stack: number; boughtIn: number }[];
+  /** Who was dealt in. */
+  dealt: string[];
   events: LogEvent[];
   cards: Omit<CardsView, "mine"> | null;
+}
+
+/** What everyone may know about how a game went. */
+export interface GameSummary {
+  hands: number;
+  biggestPot: number;
+  awards: Award[];
+}
+
+export interface PlayerStats {
+  biggestPot: number;
+  /** Null when the player keeps it private. */
+  style: Style | null;
 }
 
 export interface Member extends PlayerName {

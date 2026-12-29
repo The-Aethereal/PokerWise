@@ -186,7 +186,7 @@ export function EndSheet({ control, onClose }: Props) {
   );
 }
 
-const NOTABLE = new Set<LogEvent["type"]>(["undo", "takeover", "host", "pause", "resume", "vote", "voteStarted", "voteCancelled", "disagreed", "redeal", "noDeal"]);
+const NOTABLE = new Set<LogEvent["type"]>(["undo", "takeover", "host", "pause", "resume", "vote", "voteStarted", "voteCancelled", "disagreed", "redeal", "noDeal", "leftOut", "playersChanged"]);
 
 export function LogSheet({ control, onClose }: Props) {
   const t = useText();
@@ -220,7 +220,7 @@ export function LogSheet({ control, onClose }: Props) {
   );
 }
 
-function describe(t: ReturnType<typeof useText>, event: LogEvent, name: (id: string) => string): string {
+export function describe(t: ReturnType<typeof useText>, event: LogEvent, name: (id: string) => string): string {
   switch (event.type) {
     case "undo":
       return t("log.undo", { what: describe(t, event.undone, name) });
@@ -242,6 +242,7 @@ function describe(t: ReturnType<typeof useText>, event: LogEvent, name: (id: str
     case "order":
     case "disagreed":
     case "noDeal":
+    case "playersChanged":
     case "pause":
     case "resume":
       return t(`log.${event.type}`);

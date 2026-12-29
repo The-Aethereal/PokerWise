@@ -1,10 +1,12 @@
 import { useState } from "react";
+import { Link } from "wouter";
 import type { Game } from "../../ledger/book";
 import { fingerprint } from "../../ledger/chain";
 import type { Proposal } from "../../ledger/types";
 import { REASON_MAX } from "../../shared/config";
 import type { LedgerAction } from "../../shared/ledger-api";
 import { useText, type TextKey } from "../i18n";
+import { Night } from "./Night";
 import { Changes, NetTable, semesterOf, Who, WithLedger } from "./common";
 import { FixForm } from "./FixForm";
 import { Back, Missing } from "./People";
@@ -68,6 +70,12 @@ function Loaded({ data, game }: { data: LedgerData; game: Game }) {
           {t("game.entry", { number: game.latest })} <code>{fingerprint(data.entries[game.latest - 1]!.hash)}</code>
         </p>
       </section>
+      <Night game={result.game} data={data} />
+      {wasIn && result.mode !== "ledger-only" && (
+        <Link className="button quiet" href={`/ledger/replay/${game.seq}/${result.game}`}>
+          {t("replay.open")}
+        </Link>
+      )}
       <ShareImage game={game} semester={semester.name} hash={data.entries[game.latest - 1]!.hash} />
       {mayAct && (
         <section className="ledger-section">

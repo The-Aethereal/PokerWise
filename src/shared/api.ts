@@ -7,6 +7,7 @@ export interface Me {
   email: string;
   theme: Theme;
   language: string;
+  shareStyle: boolean;
   admin: "first" | "backup" | null;
 }
 

@@ -5,6 +5,11 @@ import type { Me } from "../shared/api";
 import { loadMe } from "./api";
 import { setLanguage, useText } from "./i18n";
 import { Game } from "./pages/Game";
+import { FairPage } from "./learn/FairPage";
+import { HelpPage } from "./learn/Help";
+import { Intro, introSeen } from "./learn/Intro";
+import { Practice } from "./learn/Practice";
+import { ReplayPage } from "./learn/ReplayPage";
 import { AdminPage } from "./ledger/AdminPage";
 import { CheckPage } from "./ledger/CheckPage";
 import { GamePage } from "./ledger/GamePage";
@@ -71,6 +76,7 @@ export function App() {
   useEffect(() => void load(), [load]);
 
   if (path === "/screen") return <Screen />;
+  if (path === "/fair") return <FairPage />;
   if (path === "/privacy") return <Privacy />; // needs no account and no connection to the server
   if (state.status === "loading") {
     return (
@@ -105,6 +111,9 @@ export function App() {
 function SignedIn({ me, onChange }: { me: Me; onChange: (me: Me | null) => void }) {
   const t = useText();
   const [path] = useLocation();
+  const [intro, setIntro] = useState(() => !introSeen());
+  if (intro && path === "/") return <Intro onDone={() => setIntro(false)} />;
+  if (path === "/practice") return <Practice />;
   const table = /^\/game\/([\w-]+)$/.exec(path)?.[1];
   if (table) {
     return (
@@ -142,6 +151,13 @@ function SignedIn({ me, onChange }: { me: Me; onChange: (me: Me | null) => void 
         <Route path="/ledger/games">
           <Ledger tab="/ledger/games" />
         </Route>
+        <Route path="/help">
+          <HelpPage />
+        </Route>
+        <Route path="/ledger/leaders">
+          <Ledger tab="/ledger/leaders" />
+        </Route>
+        <Route path="/ledger/replay/:seq/:game">{({ seq, game }) => <ReplayPage key={game} game={game} entry={Number(seq)} />}</Route>
         <Route path="/ledger/check">
           <CheckPage />
         </Route>

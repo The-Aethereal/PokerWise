@@ -12,7 +12,7 @@ export function ChatSheet({ control, me, onClose }: { control: GameControl; me: 
   const { game, chat, problem } = control;
   const [text, setText] = useState("");
   const end = useRef<HTMLLIElement>(null);
-  const seated = game.state.seats.some((s) => s.id === me && !s.left) && game.mode === "real-cards-own-phones";
+  const seated = game.state.seats.some((s) => s.id === me && !s.left);
   useEffect(() => {
     end.current?.scrollIntoView({ block: "nearest" }); // newer browsers return a promise here, which must not reach React
   }, [chat.length]);

@@ -52,6 +52,20 @@ const SCENES = {
       <path className="device" d="M32 88h136l-8 10H40z" />
     </>
   ),
+  rebuy: (
+    <>
+      <Chip x={62} y={66} r={24} tone="text" />
+      <Chip x={62} y={56} r={24} />
+      <path className="chain" d="M100 58h26M113 45v26" />
+      <Chip x={160} y={60} r={24} />
+    </>
+  ),
+  open: (
+    <>
+      <rect className="device" x="34" y="14" width="132" height="82" rx="8" />
+      <path className="device-lines" d="M50 36l-10 10 10 10M150 36l10 10-10 10M110 28l-18 38" transform="translate(0 6)" />
+    </>
+  ),
   onePhone: <Phone x={100} y={55} />,
   ownPhones: (
     <>

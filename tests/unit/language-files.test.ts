@@ -16,6 +16,14 @@ it.each(readdirSync(LANGUAGES))("%s has only known keys and the same blanks as E
   }
 });
 
+it("links poker words only to entries that exist, in every language", () => {
+  for (const file of readdirSync(LANGUAGES)) {
+    for (const [key, text] of Object.entries(read(file))) {
+      for (const [, term] of text.matchAll(/\[\[(\w+)/g)) expect(english, `${file} ${key}`).toHaveProperty([`term.${term}.name`]);
+    }
+  }
+});
+
 it("uses no currency symbols or money words", () => {
   for (const [key, text] of Object.entries(english)) {
     expect(text, key).not.toMatch(/[\p{Sc}]|\b(money|cash|pay|paid|payment|rupees?|deposit|withdraw|settle|gambl\w*)\b/iu);

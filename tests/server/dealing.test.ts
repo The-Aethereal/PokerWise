@@ -1,13 +1,12 @@
 import { applyD1Migrations, runDurableObjectAlarm, runInDurableObject, type D1Migration } from "cloudflare:test";
 import { env as rawEnv } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { checkHand, chooseNumber, commitTo, dealtTo } from "../../src/cards/check";
-import type { SeenCard } from "../../src/cards/fair";
+import { checkHand, chooseNumber, commitTo, dealtTo, type Promised } from "../../src/cards/check";
 import { options } from "../../src/engine/engine";
 import { createApp } from "../../src/server/app";
 import { signIn } from "../../src/server/accounts";
 import type { Dealt } from "../../src/server/dealer";
-import type { GameView, HandRecord, LiveMessage, LogEntry, TableCommand, TableMode, TableView } from "../../src/shared/games";
+import type { GameView, HandRecord, PlayerStats, LiveMessage, LogEntry, TableCommand, TableMode, TableView } from "../../src/shared/games";
 
 const env = rawEnv as unknown as PokerWiseEnv & { TEST_MIGRATIONS: D1Migration[] };
 const ORIGIN = "https://pokerwise.test";
@@ -21,7 +20,7 @@ beforeAll(async () => {
   await env.DB.prepare(`INSERT INTO ledger_entries VALUES (1, 'semester_started', NULL, '{"seq":1,"at":0,"by":{"id":"x","name":"x"},"type":"semester_started","name":"Test term"}', 'x')`).run();
 });
 beforeEach(async () => {
-  await env.DB.batch(["screens", "hands", "game_players", "games", "sessions", "users"].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+  await env.DB.batch(["game_stats", "screens", "hands", "game_players", "games", "sessions", "users"].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   for (const id of "ABCDEFW") cookies[id] = `__Host-session=${await signIn(env.DB, { id, sub: id, email: `${id}@test.iitr.ac.in`, name: `Invented ${id}` }, Date.now())}`;
   phones.clear();
 });
@@ -34,7 +33,7 @@ class Device {
   /** How this phone behaves while a hand is dealt. */
   manners: "good" | "never commits" | "never reveals" = "good";
   #numbers = new Map<string, string>();
-  #roots = new Map<string, { A: string; B: string }>();
+  #promised = new Map<string, Promised>();
   constructor(readonly who: string | null) {}
 
   async open() {
@@ -60,7 +59,7 @@ class Device {
     const { seal } = message.game;
     if (!seal || !this.who || !seal.asked.includes(this.who)) return;
     if (!this.#numbers.has(seal.handId)) this.#numbers.set(seal.handId, chooseNumber());
-    if (!this.#roots.has(seal.handId)) this.#roots.set(seal.handId, seal.roots);
+    if (seal.stage === "reveal") this.#promised.set(seal.handId, { roots: seal.roots, order: seal.order, commits: seal.commits });
     const value = this.#numbers.get(seal.handId)!;
     if (seal.stage === "commit" && this.manners !== "never commits") this.say({ type: "commit", handId: seal.handId, value: await commitTo(value) });
     if (seal.stage === "reveal" && this.manners === "good") this.say({ type: "reveal", handId: seal.handId, value });
@@ -68,10 +67,13 @@ class Device {
   say(message: object) {
     this.socket?.send(JSON.stringify(message));
   }
-  mine = () => {
-    const { handId } = this.game.cards!.fair;
-    return this.who && this.#numbers.has(handId) && this.game.cards!.fair.commits[this.who] ? { player: this.who, value: this.#numbers.get(handId)!, roots: this.#roots.get(handId)! } : null;
-  };
+  /** The same check the browser runs. */
+  check() {
+    const { fair, board, shown, mine } = this.game.cards!;
+    const promised = this.#promised.get(fair.handId);
+    const part = this.who && promised && fair.commits[this.who] ? { player: this.who, value: this.#numbers.get(fair.handId)!, promised } : null;
+    return checkHand(fair, part, { mine: this.who && mine ? { player: this.who, cards: mine } : null, board, shown });
+  }
 }
 
 let id = "";
@@ -122,11 +124,6 @@ const deal = async (who = "A") => {
   await ok(who, { type: "deal" });
   await until(() => [...phones.values()].every((p) => !p.socket || (p.game.state.handNumber === state.handNumber + 1 && p.game.cards !== null)), "dealt");
 };
-const visibleTo = (p: Device): SeenCard[] => {
-  const { board, shown, mine } = p.game.cards!;
-  const all = [...board, ...Object.values(shown).flat(), ...(mine ?? [])];
-  return all.filter((c, i) => all.findIndex((x) => x.dealt === c.dealt) === i);
-};
 
 describe("dealing", () => {
   it("deals a hand that every phone can prove", async () => {
@@ -136,8 +133,7 @@ describe("dealing", () => {
       const p = phone(who);
       expect(p.game.cards!.mine).toHaveLength(2);
       expect(p.game.cards!.mine!.map((c) => c.dealt)).toEqual(dealtTo(p.game.cards!.fair, who));
-      expect(p.mine()).not.toBeNull();
-      expect(await checkHand(p.game.cards!.fair, p.mine(), visibleTo(p))).toEqual({ ok: true, cards: 2 });
+      expect(await p.check()).toEqual({ ok: true, cards: 2, took: true });
     }
     expect(phone("A").game.cards!.fair.order).toEqual(["B", "C", "A"]); // from the dealer's left
     expect(phone("A").game.undoSteps).toBe(0);
@@ -153,6 +149,8 @@ describe("dealing", () => {
     await until(() => phone("A").game.cards !== null);
     expect(Object.keys(phone("A").game.cards!.fair.commits).sort()).toEqual(["A", "C"]);
     await until(() => phone("B").game.cards?.mine?.length === 2); // still gets cards
+    expect(await phone("B").check()).toEqual({ ok: true, cards: 2, took: false }); // and is told it took no part
+    expect((await call("A", `/games/${id}/log`)).entries.flatMap((e) => e.events)).toContainEqual({ type: "leftOut", player: "B" });
   });
 
   it("scraps the deal and starts again with new decks when a phone promises but does not reveal", async () => {
@@ -168,6 +166,25 @@ describe("dealing", () => {
     expect([fair.roots.A === first.roots.A, Object.keys(fair.commits).sort()]).toEqual([false, ["A", "C"]]);
     expect(phone("A").game.state.handNumber).toBe(1);
     expect((await call("A", `/games/${id}/log`)).entries.flatMap((e) => e.events)).toContainEqual({ type: "redeal", player: "B" });
+  });
+
+  it("says so when players change during the shuffle, and stops dealing while paused", async () => {
+    await open("ABC");
+    phone("C").manners = "never commits";
+    await ok("A", { type: "deal" });
+    await until(() => phone("A").game.seal !== null);
+    await ok("B", { type: "sitOut", player: "B" });
+    phone("C").manners = "good";
+    await hurry();
+    await until(() => phone("A").game.cards !== null);
+    expect(phone("A").game.cards!.fair.order.sort()).toEqual(["A", "C"]);
+    expect((await call("A", `/games/${id}/log`)).entries.flatMap((e) => e.events)).toContainEqual({ type: "playersChanged" });
+    const actor = (await now()).state.hand!.toAct!;
+    await ok(actor, { type: "fold", player: actor });
+    phone("C").manners = "never commits";
+    await ok("A", { type: "deal" });
+    const paused = await ok("A", { type: "pause", on: true });
+    expect([paused.seal, paused.state.phase, await secret()]).toEqual([null, "between", undefined]);
   });
 
   it("deals nothing when no phone takes part", async () => {
@@ -224,7 +241,7 @@ describe("showdown", () => {
     expect(state.seats.reduce((n, s) => n + s.stack, 0)).toBe(1000);
     expect(await secret()).toBeUndefined();
     await until(() => phone("A").game.cards?.board.length === 5);
-    expect(await checkHand(phone("A").game.cards!.fair, phone("A").mine(), visibleTo(phone("A")))).toEqual({ ok: true, cards: 9 });
+    expect(await phone("A").check()).toEqual({ ok: true, cards: 9, took: true });
   });
 
   it("lets a beaten or unseen player show later, but only their real cards", async () => {
@@ -274,8 +291,10 @@ describe("secrecy", () => {
       for (const [player, two] of Object.entries(dealt!.holes)) for (const c of two) cards.set(c.salt, { card: c.card, allowed: new Set([phone(player)]) });
       for (const c of dealt!.board) cards.set(c.salt, { card: c.card, allowed: new Set() });
 
+      let latest: TableView | null = null; // the answer to one move is the view for the next
       for (let step = 0; step < 80; step++) {
-        const view = await now("ABCDE"[rnd(5)]!);
+        const view = latest ?? (await now("ABCDE"[rnd(5)]!));
+        latest = null;
         // What is public now may be known to everyone.
         for (const c of [...view.cards!.board, ...Object.values(view.cards!.shown).flat()]) cards.get(c.salt)!.allowed = new Set(devices);
         if (view.state.phase === "between") break;
@@ -298,7 +317,9 @@ describe("secrecy", () => {
         const o = options(view.state)!;
         const r = rnd(10);
         const command: TableCommand = o.raise && r < 2 ? { type: "raise", player: o.player, to: r === 0 ? o.raise.max : o.raise.min } : o.canCheck ? { type: "check", player: o.player } : { type: r > 7 ? "fold" : "call", player: o.player };
-        await ok(o.player, command);
+        const answer = await call(o.player, `/games/${id}/commands`, { id: crypto.randomUUID(), turn: view.turn, command });
+        expect(answer.error).toBeUndefined();
+        latest = answer.game;
       }
       const end = await now();
       for (const c of [...end.cards!.board, ...Object.values(end.cards!.shown).flat()]) cards.get(c.salt)!.allowed = new Set(devices);
@@ -357,7 +378,18 @@ it("files every finished hand once, with its moves and the cards people saw", as
   const { results } = await env.DB.prepare("SELECT number, body FROM hands ORDER BY number").all<{ number: number; body: string }>();
   expect(results.map((r) => r.number)).toEqual([1, 2, 3, 4]);
   const record = JSON.parse(results[0]!.body) as HandRecord;
-  expect(record).toMatchObject({ mode: "online", button: "A", seats: [{ id: "A", stack: 500 }, { id: "B", stack: 500 }, { id: "C", stack: 500 }] });
+  expect(record).toMatchObject({ mode: "online", button: "A", dealt: ["A", "B", "C"], seats: ["A", "B", "C"].map((id) => ({ id, stack: 500, boughtIn: 500 })) });
+
+  // What everyone may know, and what only the players may.
+  expect(await call("W", `/games/${id}/summary`)).toMatchObject({ hands: 4, biggestPot: 20, awards: [] });
+  expect((await call("W", `/games/${id}/hands`)).status).toBe(404);
+  expect((await call("W", `/games/${id}/log`)).status).toBe(404);
+  expect((await call("B", `/games/${id}/hands`)).status).toBe(200);
+  const stats = async (who: string) => (await call(who, "/players/B/stats")) as unknown as PlayerStats;
+  expect((await stats("B")).style).toMatchObject({ hands: 4, joined: 0 });
+  expect(await stats("A")).toMatchObject({ biggestPot: 20, style: null });
+  await app.request(`${ORIGIN}/api/me`, { method: "PATCH", headers: { cookie: cookies.B!, origin: ORIGIN }, body: JSON.stringify({ shareStyle: true }) }, bindings);
+  expect((await stats("A")).style).toMatchObject({ hands: 4 });
   expect(record.events.map((e) => e.type)).toEqual(["dealt", "smallBlind", "bigBlind", "fold", "fold", "returned", "won"]);
   expect(results[0]!.body.length).toBeLessThan(8000);
 });

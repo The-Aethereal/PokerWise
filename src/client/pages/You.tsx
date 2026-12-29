@@ -7,6 +7,7 @@ import { saveMe, signOut } from "../api";
 import { LockIcon } from "../art/icons";
 import { Seat } from "../art/Seat";
 import { LANGUAGES, setLanguage, useText, type TextKey } from "../i18n";
+import { setHints, useHints } from "../learn/hints";
 import { applyTheme } from "../theme";
 
 interface Props {
@@ -48,6 +49,7 @@ export function You({ me, onChange }: Props) {
         </div>
         <div className="you-side">
           <Appearance me={me} onChange={onChange} />
+          <Playing me={me} onChange={onChange} />
           <About onSignedOut={() => onChange(null)} />
         </div>
       </div>
@@ -173,6 +175,47 @@ function Appearance({ me, onChange }: Props) {
   );
 }
 
+function Playing({ me, onChange }: Props) {
+  const t = useText();
+  const hints = useHints();
+  const [failed, setFailed] = useState(false);
+  async function share(shareStyle: boolean) {
+    setFailed(false);
+    onChange({ ...me, shareStyle });
+    try {
+      await saveMe({ shareStyle });
+    } catch {
+      onChange(me);
+      setFailed(true);
+    }
+  }
+  return (
+    <section className="playing">
+      <h2>{t("you.playing")}</h2>
+      <Toggle on={hints} onChange={setHints} text={t("you.hints")} help={t("you.hintsHelp")} />
+      <Toggle on={me.shareStyle} onChange={share} text={t("you.shareStyle")} help={t("you.shareStyleHelp")} />
+      <Link className="text-link" href={`/ledger/player/${encodeURIComponent(me.id)}`}>
+        {t("you.stats")}
+      </Link>
+      <p className="status problem" role="status">
+        {failed ? t("error.saveFailed") : null}
+      </p>
+    </section>
+  );
+}
+
+export function Toggle({ on, onChange, text, help }: { on: boolean; onChange: (on: boolean) => void; text: string; help: string }) {
+  return (
+    <label className="toggle">
+      <input type="checkbox" role="switch" checked={on} onChange={(e) => onChange(e.target.checked)} />
+      <span>
+        <span className="toggle-text">{text}</span>
+        <span className="help">{help}</span>
+      </span>
+    </label>
+  );
+}
+
 function About({ onSignedOut }: { onSignedOut: () => void }) {
   const t = useText();
   const [failed, setFailed] = useState(false);
@@ -193,6 +236,9 @@ function About({ onSignedOut }: { onSignedOut: () => void }) {
       <p>
         <a href={REPOSITORY_URL}>{t("you.source")}</a>
       </p>
+      <Link className="text-link" href="/fair">
+        {t("fairPage.link")}
+      </Link>
       <Link className="text-link" href="/privacy">
         {t("privacy.link")}
       </Link>

@@ -6,7 +6,7 @@ import type { GameView } from "../../shared/games";
 import { Back, Face } from "../art/Cards";
 import { chips, useText, type TextKey } from "../i18n";
 import { Sheet } from "../Sheet";
-import { checkCards, visible, type FairPlay } from "./fairPlay";
+import { checkCards, seenCards, type FairPlay } from "./fairPlay";
 
 type T = ReturnType<typeof useText>;
 
@@ -90,10 +90,11 @@ export function useChances(game: GameView): Record<string, number> {
 
 export function FairMark({ play, onOpen }: { play: FairPlay; onOpen: () => void }) {
   const t = useText();
-  const { result } = play;
+  const { result, failures } = play;
+  const bad = failures.length > 0 || (result && !result.ok);
   return (
-    <button className={result && !result.ok ? "fair-mark bad" : "fair-mark"} type="button" onClick={onOpen}>
-      {t(!result ? "fair.checking" : result.ok ? "fair.good" : "fair.bad")}
+    <button className={bad ? "fair-mark bad" : "fair-mark"} type="button" onClick={onOpen}>
+      {t(bad ? "fair.bad" : !result ? "fair.checking" : result.ok && result.took ? "fair.good" : "fair.partly")}
     </button>
   );
 }
@@ -107,15 +108,28 @@ export function FairSheet({ game, play, me, onClose }: { game: GameView; play: F
   const now = again === "no" ? play.result : result;
   const { fair } = cards;
   const names = Object.keys(fair.commits).map((id) => game.names[id]?.realName ?? "");
+  const dealtIn = me !== null && fair.order.includes(me);
   async function check() {
     setAgain("running");
-    setResult(await checkCards(cards!, visible(cards!, play.mine), me));
+    setResult(await checkCards(cards!, play.mine, me));
     setAgain("done");
   }
   return (
     <Sheet title={t("fair.title")} onClose={onClose}>
+      {play.failures.length > 0 && (
+        <div className="notice" role="alert">
+          {play.failures.map((f) => (
+            <p key={f.hand}>
+              <strong>{t("game.hand", { number: f.hand })}</strong> {t(`fair.problem.${f.problem}`)}
+            </p>
+          ))}
+          <button className="button quiet" type="button" onClick={play.dismiss}>
+            {t("fair.dismiss")}
+          </button>
+        </div>
+      )}
       <p className={now && !now.ok ? "status problem" : "status"} role="status">
-        {!now ? t("fair.checking") : now.ok ? t("fair.goodBody", { count: now.cards }) : t(`fair.problem.${now.problem}`)}
+        {!now ? t("fair.checking") : !now.ok ? t(`fair.problem.${now.problem}`) : now.took ? t("fair.goodBody", { count: now.cards }) : t(dealtIn ? "fair.withoutYou" : "fair.watching", { count: now.cards })}
       </p>
       <ol className="fair-steps">
         <li>{t("fair.step1")}</li>
@@ -131,7 +145,7 @@ export function FairSheet({ game, play, me, onClose }: { game: GameView; play: F
       <details>
         <summary>{t("fair.data")}</summary>
         <pre className="fair-data" tabIndex={0}>
-          {JSON.stringify({ ...fair, seen: visible(cards, play.mine) }, null, 1)}
+          {JSON.stringify({ ...fair, seen: seenCards(cards, play.mine, me) }, null, 1)}
         </pre>
       </details>
     </Sheet>

@@ -51,9 +51,14 @@ export async function readGame(env: PokerWiseEnv, me: Me, id: string): Promise<G
   return row && openGame(env, row, me.id);
 }
 
-export async function readLog(env: PokerWiseEnv, id: string): Promise<LogEntry[] | null> {
-  return (await gameRow(env.DB, id)) && tableFor(env, id).log();
+/** While a game runs, whoever watches it may read its log. Afterwards it is for the people who played. */
+export async function readLog(env: PokerWiseEnv, me: Me, id: string): Promise<LogEntry[] | null> {
+  const row = await gameRow(env.DB, id);
+  if (!row || (row.ended_at && row.operator_id !== me.id && !(await playedIn(env.DB, me, id)))) return null;
+  return tableFor(env, id).log();
 }
+
+export const playedIn = async (db: D1Database, me: Me, id: string) => (await db.prepare("SELECT 1 FROM game_players WHERE game_id = ? AND user_id = ?").bind(id, me.id).first()) !== null;
 
 export async function findByCode(db: D1Database, code: string): Promise<string | null> {
   const row = await db.prepare("SELECT id FROM games WHERE code = ? AND ended_at IS NULL").bind(code).first<{ id: string }>();
@@ -122,11 +127,11 @@ export async function sendCommand(env: PokerWiseEnv, me: Me, id: string, body: C
   }
   const result = await tableFor(env, id).command(body, me.id, name);
   const isAt = (player: string) => result.view.state.seats.some((s) => s.id === player);
-  // A refused newcomer, or someone taken away again before the first hand, gives the seat back.
-  for (const player of [joining, "player" in command ? command.player : null, command.type === "ballot" ? "vote" : null]) {
-    if (player === "vote") await freeSeats(env.DB, id, result.view);
-    else if (player && !isAt(player)) await env.DB.prepare("DELETE FROM game_players WHERE game_id = ? AND user_id = ?").bind(id, player).run();
-  }
+  // A refused newcomer, or someone who gave the seat up before the first hand, is free again. Only the
+  // command that concerns them may do this: any other could arrive while they are just sitting down.
+  const leaver = joining ?? (command.type === "leave" ? command.player : null);
+  if (leaver && !isAt(leaver)) await env.DB.prepare("DELETE FROM game_players WHERE game_id = ? AND user_id = ?").bind(id, leaver).run();
+  if (command.type === "ballot" && result.removed && !isAt(result.removed)) await env.DB.prepare("DELETE FROM game_players WHERE game_id = ? AND user_id = ?").bind(id, result.removed).run();
   const game = await present(env, row, result.view);
   return result.ok ? { ok: true, game } : { ok: false, problem: result.problem, game };
 }
@@ -179,14 +184,6 @@ async function freeLeavers(db: D1Database, id: string, { state }: TableView): Pr
   await db.prepare(`UPDATE game_players SET active = 0 WHERE game_id = ? AND active = 1 AND user_id IN (${left.map(() => "?").join()})`).bind(id, ...left).run();
 }
 
-/** After a vote before the first hand, the person voted out has no seat at all any more. */
-async function freeSeats(db: D1Database, id: string, { state }: TableView): Promise<void> {
-  if (state.handNumber > 0) return;
-  const { results } = await db.prepare("SELECT user_id FROM game_players WHERE game_id = ? AND active = 1").bind(id).all<{ user_id: string }>();
-  const missing = results.map((r) => r.user_id).filter((u) => !state.seats.some((s) => s.id === u));
-  for (const user of missing) await db.prepare("DELETE FROM game_players WHERE game_id = ? AND user_id = ?").bind(id, user).run();
-}
-
 async function saveResult(env: PokerWiseEnv, row: GameRow, { state, operatorId }: TableView): Promise<void> {
   // The ledger comes first. Doing it twice is harmless, and the game counts as unfinished until the entry exists.
   // If that fails, for example because no semester is open, the next look at the game tries again.
@@ -206,10 +203,11 @@ async function saveResult(env: PokerWiseEnv, row: GameRow, { state, operatorId }
       return;
     }
   }
-  const result = { hands: state.handNumber, players: state.seats.map(({ id, boughtIn, stack }) => ({ id, boughtIn, stack })) };
+  const result = { hands: state.handNumber, buyIn: state.buyIn, players: state.seats.map(({ id, boughtIn, stack }) => ({ id, boughtIn, stack })) };
   await env.DB.batch([
     env.DB.prepare("UPDATE games SET ended_at = ?, result = ? WHERE id = ? AND ended_at IS NULL").bind(Date.now(), JSON.stringify(result), row.id),
     env.DB.prepare("UPDATE game_players SET active = 0 WHERE game_id = ?").bind(row.id),
+    ...Object.entries(await tableFor(env, row.id).tallies()).map(([player, tally]) => env.DB.prepare("INSERT OR REPLACE INTO game_stats (game_id, user_id, body) VALUES (?, ?, ?)").bind(row.id, player, JSON.stringify(tally))),
   ]);
 }
 

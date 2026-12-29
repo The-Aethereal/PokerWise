@@ -1,6 +1,7 @@
 import type { Blinds } from "../../engine/types";
 import { PLACE_MAX } from "../../shared/config";
 import { useText, type TextKey } from "../i18n";
+import { Rich } from "../learn/Terms";
 import { NumberField } from "../NumberField";
 
 export interface ChipDraft {
@@ -33,7 +34,9 @@ export function ChipFields({ draft, onChange }: { draft: ChipDraft; onChange: (d
         <NumberField label={t("setup.small")} value={draft.small} onChange={set("small")} />
         <NumberField label={t("setup.big")} value={draft.big} onChange={set("big")} />
       </div>
-      <p className="help">{t("setup.blindsHelp")}</p>
+      <p className="help">
+        <Rich text={t("setup.blindsHelp")} />
+      </p>
       <div className="number-field">
         <label htmlFor="place">{t("setup.place")}</label>
         <input id="place" value={draft.place} maxLength={PLACE_MAX} autoComplete="off" onChange={(e) => set("place")(e.target.value)} />

@@ -210,7 +210,8 @@ function OwnBetween({ control, me, play, onRebuy }: { control: GameControl; me: 
       {seat?.stack === 0 && <p>{t("own.broke")}</p>}
       {mayShow && (
         <div className="show-muck">
-          <span>{t("show.ask", { hand: handName(t, play.mine!.map((c) => c.card), game.cards!.board.map((c) => c.card)) })}</span>
+          {/* Beside a table screen the phone lies open on the table, so it does not say what they were. */}
+          <span>{game.mode === "table-screen" ? t("show.quiet") : t("show.ask", { hand: handName(t, play.mine!.map((c) => c.card), game.cards!.board.map((c) => c.card)) })}</span>
           <button className="button quiet" type="button" onClick={() => control.send({ type: "show", cards: play.mine! })}>
             {t("show.show")}
           </button>
@@ -336,9 +337,9 @@ function Watcher({ control, me }: { control: GameControl; me: string }) {
 
 /** Sound and buzz for someone the table is waiting for. */
 export function useNudge(control: GameControl | null): void {
-  const by = control?.nudgedBy;
+  const at = control?.nudged?.at;
   useEffect(() => {
-    if (!by) return;
+    if (!at) return;
     navigator.vibrate?.([200, 100, 200]);
     try {
       const audio = new AudioContext();
@@ -354,6 +355,6 @@ export function useNudge(control: GameControl | null): void {
     } catch {
       // No sound here. The message on screen still shows.
     }
-  }, [by]);
+  }, [at]);
 }
 

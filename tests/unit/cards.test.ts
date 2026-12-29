@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { FULL_DECK } from "../../src/cards/cards";
-import { boardStart, checkHand, chooseNumber, commitTo, dealtTo } from "../../src/cards/check";
+import { boardStart, checkHand, type CardsSeen, type MyPart, chooseNumber, commitTo, dealtTo } from "../../src/cards/check";
 import { describeHand, evaluate, evaluateRanks } from "../../src/cards/evaluator";
-import type { FairRecord, SeenCard } from "../../src/cards/fair";
+import type { SeenCard } from "../../src/cards/fair";
 import { winChances } from "../../src/cards/odds";
 import { dealCards, sealDecks, sha256, shuffle, treeOf } from "../../src/server/dealer";
 
@@ -92,14 +92,57 @@ describe("fair dealing", () => {
     const commits = Object.fromEntries(await Promise.all(taking.map(async (id) => [id, await commitTo(values[id]!)] as const)));
     return { sealed, ...dealCards(sealed, order, commits, values) };
   }
-  const everything = ({ dealt }: { dealt: { holes: Record<string, SeenCard[]>; board: SeenCard[] } }) => [...Object.values(dealt.holes).flat(), ...dealt.board];
+  type Deal = Awaited<ReturnType<typeof deal>>;
+  const seenBy = ({ dealt }: Deal, player: string, cards = 5): CardsSeen => ({ mine: { player, cards: dealt.holes[player]! }, board: dealt.board.slice(0, cards), shown: {} });
+  const partOf = ({ fair }: Deal, player: string): MyPart => ({ player, value: fair.values[player]!, promised: { roots: fair.roots, order: fair.order, commits: fair.commits } });
+  const nothing: CardsSeen = { mine: null, board: [], shown: {} };
 
   it("the browser's check accepts honest hands from the dealer", async () => {
     for (let n = 0; n < 25; n++) {
       const order = Array.from({ length: 2 + (n % 8) }, (_, i) => `p${i}`);
       const d = await deal(order, order.slice(0, 1 + (n % order.length)));
-      expect(await checkHand(d.fair, { player: "p0", value: d.fair.values.p0!, roots: d.sealed.roots }, everything(d))).toEqual({ ok: true, cards: order.length * 2 + 10 });
+      const seen = { ...seenBy(d, "p0"), shown: { p1: d.dealt.holes.p1!, p0: d.dealt.holes.p0! } };
+      expect(await checkHand(d.fair, partOf(d, "p0"), seen)).toEqual({ ok: true, cards: 9, took: true });
     }
+  });
+
+  it("does not claim more than it knows when this phone took no part", async () => {
+    const d = await deal(players, ["p2", "p3"]);
+    expect(await checkHand(d.fair, null, seenBy(d, "p1"))).toEqual({ ok: true, cards: 7, took: false });
+  });
+
+  it("rejects real cards from the wrong place: someone else's, or a board in another order", async () => {
+    const d = await deal();
+    const { holes, board } = d.dealt;
+    const bad: CardsSeen[] = [
+      { ...nothing, mine: { player: "p1", cards: holes.p2! } },
+      { ...nothing, shown: { p1: holes.p3! } },
+      { ...nothing, mine: { player: "p1", cards: [holes.p1![1]!, holes.p1![0]!] } },
+      { ...nothing, board: [board[4]!, board[2]!, board[3]!] },
+      { ...nothing, board: [holes.p2![0]!, board[1]!, board[2]!] },
+      { ...nothing, mine: { player: "stranger", cards: holes.p1! } },
+      // An invented card that borrows the place of a real one.
+      { ...nothing, mine: { player: "p1", cards: holes.p1! }, board: [{ ...holes.p1![0]!, card: "As", proof: [] }] },
+      { ...nothing, mine: { player: "p1", cards: holes.p1! }, shown: { p1: [{ ...holes.p1![0]!, card: "As" }, holes.p1![1]!] } },
+    ];
+    for (const seen of bad) expect(await checkHand(d.fair, partOf(d, "p1"), seen)).toMatchObject({ ok: false, problem: "bad_card" });
+  });
+
+  it("rejects a number added, or a player moved, after this phone gave its own away", async () => {
+    // The server has seen the honest numbers. It now tries values for an extra "phone" until p3 gets a pair.
+    const sealed = sealDecks("late");
+    const values: Record<string, string> = { p1: chooseNumber(), p2: chooseNumber() };
+    const commits: Record<string, string> = { p1: await commitTo(values.p1!), p2: await commitTo(values.p2!) };
+    const part: MyPart = { player: "p1", value: values.p1!, promised: { roots: sealed.roots, order: players, commits } };
+    for (let tries = 0; ; tries++) {
+      const extra = sha256(`try ${tries}`);
+      const { fair, dealt } = dealCards(sealed, players, { ...commits, p3: sha256(extra) }, { ...values, p3: extra });
+      if (dealt.holes.p3![0]!.card[0] !== dealt.holes.p3![1]!.card[0]) continue;
+      expect(await checkHand(fair, part, { ...nothing, mine: { player: "p1", cards: dealt.holes.p1! } })).toEqual({ ok: false, problem: "changed_list" });
+      break;
+    }
+    const moved = dealCards(sealed, ["p2", "p1", "p3"], commits, values);
+    expect(await checkHand(moved.fair, part, nothing)).toEqual({ ok: false, problem: "changed_list" });
   });
 
   it("deals one card each, a second card each, then the board", async () => {
@@ -109,24 +152,26 @@ describe("fair dealing", () => {
     expect(dealt.board[0]!.dealt).toBe(boardStart(fair));
   });
 
-  it("rejects a swapped card, a changed salt, a wrong place and a repeated card", async () => {
+  it("rejects a swapped card, a changed salt and a broken proof", async () => {
     const d = await deal();
     const [first, second] = d.dealt.holes.p1 as [SeenCard, SeenCard];
     const other = FULL_DECK.find((c) => c !== first.card)!;
-    for (const bad of [[{ ...first, card: other }], [{ ...first, salt: "00".repeat(16) }], [{ ...first, dealt: second.dealt }], [{ ...first, dealt: 99 }], [first, first], [{ ...first, proof: first.proof.slice(1) }], [{ ...first, proof: [...first.proof, first.salt] }]]) {
-      expect(await checkHand(d.fair, null, bad)).toMatchObject({ ok: false, problem: "bad_card" });
+    for (const bad of [{ ...first, card: other }, { ...first, salt: "00".repeat(16) }, { ...first, dealt: 99 }, { ...first, proof: first.proof.slice(1) }, { ...first, proof: [...first.proof, first.salt] }]) {
+      expect(await checkHand(d.fair, null, { ...nothing, shown: { p1: [bad, second] } })).toMatchObject({ ok: false, problem: "bad_card" });
     }
   });
 
-  it("rejects a late or changed commitment, and leaving someone's number out", async () => {
-    const { fair } = await deal();
-    const late: FairRecord = { ...fair, values: { ...fair.values, p1: chooseNumber() } };
-    expect(await checkHand(late, null, [])).toEqual({ ok: false, problem: "bad_commit" });
+  it("rejects a changed number, swapped decks, and leaving this phone's number out", async () => {
+    const d = await deal();
+    const { fair } = d;
+    const part = partOf(d, "p1");
+    expect(await checkHand({ ...fair, values: { ...fair.values, p1: chooseNumber() } }, null, nothing)).toEqual({ ok: false, problem: "bad_commit" });
     const { p1: _, ...rest } = fair.values;
-    expect(await checkHand({ ...fair, values: rest }, null, [])).toEqual({ ok: false, problem: "bad_commit" });
-    expect(await checkHand(fair, { player: "p1", value: chooseNumber(), roots: fair.roots }, [])).toEqual({ ok: false, problem: "missing_me" });
-    expect(await checkHand(fair, { player: "p1", value: fair.values.p1!, roots: { ...fair.roots, B: fair.roots.A } }, [])).toEqual({ ok: false, problem: "changed_decks" });
-    expect(await checkHand({ ...fair, commits: {}, values: {} }, null, [])).toEqual({ ok: false, problem: "no_values" });
+    expect(await checkHand({ ...fair, values: rest }, null, nothing)).toEqual({ ok: false, problem: "bad_commit" });
+    expect(await checkHand({ ...fair, values: rest }, part, nothing)).toEqual({ ok: false, problem: "missing_me" });
+    expect(await checkHand({ ...fair, roots: { ...fair.roots, B: fair.roots.A } }, part, nothing)).toEqual({ ok: false, problem: "changed_decks" });
+    expect(await checkHand({ ...fair, commits: {}, values: {} }, null, nothing)).toEqual({ ok: false, problem: "no_values" });
+    expect(await checkHand({ ...fair, commits: { ...fair.commits, ghost: sha256("x") }, values: { ...fair.values, ghost: "x" } }, null, nothing)).toEqual({ ok: false, problem: "no_values" });
   });
 
   it("catches a deck with a duplicate whenever that deck is the one opened, which is about half the time", async () => {
@@ -137,7 +182,7 @@ describe("fair dealing", () => {
       sealed.roots.A = treeOf(sealed.handId, "A", sealed.decks.A).at(-1)![0]!;
       const value = chooseNumber();
       const { fair } = dealCards(sealed, ["p1", "p2"], { p1: await commitTo(value) }, { p1: value });
-      const result = await checkHand(fair, null, []);
+      const result = await checkHand(fair, null, nothing);
       if (!result.ok) {
         expect(result.problem).toBe("bad_deck");
         caught++;
@@ -151,7 +196,7 @@ describe("fair dealing", () => {
     const { fair } = await deal();
     const cards = [...fair.unused.cards];
     [cards[0], cards[1]] = [cards[1]!, cards[0]!];
-    expect(await checkHand({ ...fair, unused: { ...fair.unused, cards } }, null, [])).toEqual({ ok: false, problem: "bad_deck" });
+    expect(await checkHand({ ...fair, unused: { ...fair.unused, cards } }, null, nothing)).toEqual({ ok: false, problem: "bad_deck" });
   });
 
   it("puts every card in every place about equally often", () => {
