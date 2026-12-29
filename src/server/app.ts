@@ -131,13 +131,13 @@ export function createApp(fetcher: Fetch = (url, init) => fetch(url, init)): Hon
     return result.ok ? c.json({ game: result.game }) : c.json({ error: result.problem, game: result.game }, 409);
   };
 
-  app.get("/api/ledger", (c) => signedIn(c, async () => c.json(await readLedger(c.env.DB))));
+  app.get("/api/ledger", (c) => signedIn(c, async (me) => c.json(await readLedger(c.env.DB, me.admin !== null))));
   app.post("/api/ledger", (c) =>
     signedIn(c, async (me) => {
       const action = LedgerAction.safeParse(await c.req.json().catch(() => null));
       if (!action.success) return c.json({ error: "bad_request" }, 400);
       const result = await theLedger(c.env).act(me.id, action.data);
-      return result.ok ? c.json(await readLedger(c.env.DB)) : c.json({ error: result.problem }, 409);
+      return result.ok ? c.json(await readLedger(c.env.DB, me.admin !== null)) : c.json({ error: result.problem }, 409);
     }),
   );
 

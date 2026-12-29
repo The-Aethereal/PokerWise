@@ -1,8 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
 import { changesBetween, readBook, type Book, type Game } from "../ledger/book";
 import { canonicalJSON, FIRST_PREVIOUS_HASH, hashEntry } from "../ledger/chain";
-import type { Entry, EntryBody, Person, Proposal, Row, Stored } from "../ledger/types";
-import { PLACE_MAX, PROPOSAL_DAYS, REASON_MAX, SEMESTER_NAME_MAX } from "../shared/config";
+import type { Entry, EntryBody, Lapsed, Person, Proposal, Row, Stored } from "../ledger/types";
+import { LEDGER_DAILY_LIMIT, PLACE_MAX, PROPOSAL_DAYS, REASON_MAX, SEMESTER_NAME_MAX } from "../shared/config";
 import type { LedgerAction, LedgerProblem, LedgerResponse, RowInput } from "../shared/ledger-api";
 import type { PlayerName } from "../shared/games";
 import { cleanText } from "../shared/nickname";
@@ -38,8 +38,10 @@ export class Ledger extends DurableObject<PokerWiseEnv> {
 
   act(userId: string, action: LedgerAction): Promise<LedgerResult> {
     return this.inTurn(async () => {
-      const book = readBook((await readEntries(this.env.DB)).map((s) => s.entry));
+      const entries = (await readEntries(this.env.DB)).map((s) => s.entry);
+      const book = readBook(entries);
       const by = await this.person(userId);
+      await this.limit(entries, by, action);
       switch (action.type) {
         case "startSemester":
           return this.startSemester(book, by, action.name);
@@ -59,6 +61,14 @@ export class Ledger extends DurableObject<PokerWiseEnv> {
           const players = await this.rows(action.players);
           check(players.every((p) => p.boughtIn > 0), "not_zero");
           const place = clean(action.place, PLACE_MAX) || null;
+          const earlier = book.semesters.flatMap((s) => s.games).find((g) => g.result.game === action.game)?.result;
+          if (earlier) {
+            // The same thing sent twice is fine. New figures under a used id must not vanish without a word.
+            check(earlier.host.id === by.id && canonicalJSON(earlier.players) === canonicalJSON(players), "already_recorded");
+            return { ok: true };
+          }
+          // A live table's id belongs to that table, or someone at it could get in ahead of the real result.
+          check(!(await this.env.DB.prepare("SELECT 1 FROM games WHERE id = ?").bind(action.game).first()), "already_recorded");
           return this.append(by, { type: "result", semester: semester.seq, game: action.game, mode: "ledger-only", startedAt: Date.now(), place, hands: null, host: by, players }, { ref: action.game });
         }
         case "object": {
@@ -82,15 +92,15 @@ export class Ledger extends DurableObject<PokerWiseEnv> {
     });
   }
 
-  /** Adds a finished game. False when no semester was open. Asking again for the same game changes nothing. */
-  recordGame({ host, players, ...rest }: FinishedGame): Promise<boolean> {
+  /** Adds a finished table. Asking again for the same one changes nothing. Until this says ok, the game is not finished. */
+  recordGame({ host, players, ...rest }: FinishedGame): Promise<LedgerResult> {
     return this.inTurn(async () => {
-      const { open } = readBook((await readEntries(this.env.DB)).map((s) => s.entry));
-      if (!open) return false;
+      const { open, semesters } = readBook((await readEntries(this.env.DB)).map((s) => s.entry));
+      if (semesters.some((s) => s.games.some((g) => g.result.game === rest.game))) return { ok: true };
+      check(open, "no_semester");
       const by = await this.person(host);
-      await this.append(by, { type: "result", semester: open.seq, mode: "real-cards-one-phone", host: by, players: await this.rows(players), ...rest }, { ref: rest.game });
-      return true;
-    }).then((r) => r === true);
+      return this.append(by, { type: "result", semester: open.seq, mode: "real-cards-one-phone", host: by, players: await this.rows(players), ...rest }, { ref: rest.game });
+    });
   }
 
   private async startSemester(book: Book, by: Person, typed: string): Promise<LedgerResult> {
@@ -119,14 +129,15 @@ export class Ledger extends DurableObject<PokerWiseEnv> {
     check(reason, "bad_text");
     if (await db.prepare("SELECT 1 FROM proposals WHERE id = ?").bind(action.id).first()) return { ok: true }; // a resend
     check(!(await db.prepare(`SELECT 1 FROM proposals WHERE result = ? AND ${STILL_WAITING}`).bind(game.seq, Date.now()).first()), "correction_waiting");
-    const players = await this.rows(action.players);
+    const all = await this.rows(action.players);
+    const players = all.filter((p) => p.boughtIn > 0 || p.stack > 0 || game.players.some((r) => r.id === p.id));
     check(game.players.every((p) => players.some((r) => r.id === p.id)), "unknown_player"); // nobody vanishes; use zeros instead
-    const changes = changesBetween(game.nets, players);
+    const changes = changesBetween(game.players, players);
     check(changes.length > 0, "no_change");
     const at = Date.now();
     const proposal: Proposal = { id: action.id, result: game.seq, by, at, expiresAt: at + PROPOSAL_DAYS * 24 * 60 * 60 * 1000, reason, players, changes, approvals: [] };
     await db.prepare("INSERT INTO proposals (id, result, expires_at, body) VALUES (?, ?, ?, ?)").bind(proposal.id, proposal.result, proposal.expiresAt, JSON.stringify(proposal)).run();
-    // Proposing a change to your own balance is agreeing to it.
+    // Proposing a change to your own figures is agreeing to it.
     return changes.some((c) => c.id === by.id) ? this.answer(book, by, proposal.id, "approve") : { ok: true };
   }
 
@@ -146,7 +157,7 @@ export class Ledger extends DurableObject<PokerWiseEnv> {
     }
     check(affected, "not_affected");
     if (answer === "decline") {
-      await update("declined", proposal).run();
+      await update("declined", { ...proposal, declinedBy: by }).run();
       return { ok: true };
     }
     if (!proposal.approvals.includes(by.id)) proposal.approvals.push(by.id);
@@ -171,6 +182,14 @@ export class Ledger extends DurableObject<PokerWiseEnv> {
     const [written] = await db.batch([insert, ...also]);
     check(written!.meta.changes > 0, "still_busy");
     return { ok: true };
+  }
+
+  private async limit(entries: Entry[], by: Person, action: LedgerAction): Promise<void> {
+    if (action.type === "answer") return; // answers are limited by the questions
+    const since = Date.now() - 24 * 60 * 60 * 1000;
+    const written = entries.filter((e) => e.by.id === by.id && e.at > since).length;
+    const asked = await this.env.DB.prepare("SELECT count(*) AS n FROM proposals WHERE json_extract(body, '$.by.id') = ? AND json_extract(body, '$.at') > ?").bind(by.id, since).first<{ n: number }>();
+    check(written + asked!.n < LEDGER_DAILY_LIMIT, "too_many");
   }
 
   private mustBeAdmin(book: Book, by: Person): void {
@@ -212,19 +231,22 @@ export class Ledger extends DurableObject<PokerWiseEnv> {
 
 export const theLedger = (env: PokerWiseEnv) => env.LEDGER.get(env.LEDGER.idFromName("club"));
 
-/** Everything a signed-in player may read, which is all of it. */
-export async function readLedger(db: D1Database): Promise<LedgerResponse> {
-  const [entries, proposals, users, live] = await Promise.all([
+/** Everything a signed-in player may read, which is the whole ledger. */
+export async function readLedger(db: D1Database, admin: boolean): Promise<LedgerResponse> {
+  const now = Date.now();
+  const [entries, proposals, lapsed, users, live] = await Promise.all([
     readEntries(db),
-    db.prepare(`SELECT body FROM proposals WHERE ${STILL_WAITING}`).bind(Date.now()).all<{ body: string }>(),
+    db.prepare(`SELECT body FROM proposals WHERE ${STILL_WAITING}`).bind(now).all<{ body: string }>(),
+    db.prepare("SELECT status, body FROM proposals WHERE status IN ('declined', 'withdrawn') OR (status = 'pending' AND expires_at <= ?) ORDER BY expires_at DESC LIMIT 50").bind(now).all<{ status: string; body: string }>(),
     db.prepare("SELECT id, real_name, nickname FROM users").all<{ id: string; real_name: string; nickname: string | null }>(),
     db.prepare("SELECT g.created_at, u.id, u.real_name FROM games g JOIN users u ON u.id = g.operator_id WHERE g.ended_at IS NULL").all<{ created_at: number; id: string; real_name: string }>(),
   ]);
   return {
     entries,
     proposals: proposals.results.map((r) => JSON.parse(r.body) as Proposal),
+    lapsed: lapsed.results.map((r) => ({ ...(JSON.parse(r.body) as Proposal), outcome: r.status === "pending" ? "expired" : (r.status as "declined" | "withdrawn") }) satisfies Lapsed),
     names: Object.fromEntries(users.results.map((u): [string, PlayerName] => [u.id, { realName: u.real_name, nickname: u.nickname }])),
-    live: live.results.map((g) => ({ startedAt: g.created_at, host: { id: g.id, name: g.real_name } })),
+    live: (admin ? live.results : []).map((g) => ({ startedAt: g.created_at, host: { id: g.id, name: g.real_name } })),
   };
 }
 

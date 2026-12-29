@@ -138,8 +138,9 @@ async function present(env: PokerWiseEnv, row: GameRow, view: TableView): Promis
 }
 
 async function saveResult(env: PokerWiseEnv, row: GameRow, { state }: TableView): Promise<void> {
-  // The ledger comes first. Doing it twice is harmless, and the game counts as live until both are done.
-  await theLedger(env).recordGame({
+  // The ledger comes first. Doing it twice is harmless, and the game counts as unfinished until the entry exists.
+  // If that fails, for example because no semester is open, the next look at the game tries again.
+  const recorded = await theLedger(env).recordGame({
     game: row.id,
     startedAt: row.created_at,
     place: row.place,
@@ -147,6 +148,10 @@ async function saveResult(env: PokerWiseEnv, row: GameRow, { state }: TableView)
     host: row.operator_id,
     players: state.seats.map(({ id, boughtIn, stack }) => ({ id, boughtIn, stack })),
   });
+  if (!recorded.ok) {
+    console.warn(JSON.stringify({ event: "result_waiting", game: row.id, problem: recorded.problem }));
+    return;
+  }
   const result = { hands: state.handNumber, players: state.seats.map(({ id, boughtIn, stack }) => ({ id, boughtIn, stack })) };
   await env.DB.batch([
     env.DB.prepare("UPDATE games SET ended_at = ?, result = ? WHERE id = ? AND ended_at IS NULL").bind(Date.now(), JSON.stringify(result), row.id),

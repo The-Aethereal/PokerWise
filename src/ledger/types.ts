@@ -40,7 +40,7 @@ export type EntryBody =
       approvedBy: Person[];
       /** The corrected figures for the whole game. */
       players: Row[];
-      /** What this entry adds to each balance. */
+      /** What this entry adds to each balance. Zero for someone whose figures changed but not their balance. */
       changes: Change[];
     };
 
@@ -63,4 +63,10 @@ export interface Proposal {
   players: Row[];
   changes: Change[];
   approvals: string[];
+  declinedBy?: Person;
+}
+
+/** A correction that came to nothing. */
+export interface Lapsed extends Proposal {
+  outcome: "declined" | "withdrawn" | "expired";
 }

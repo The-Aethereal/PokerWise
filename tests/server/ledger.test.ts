@@ -68,6 +68,7 @@ it("records a game typed in by hand, once, and only when it adds up to zero", as
   const action = record([row("A", 500, 650), row("B", 1000, 850), row("C", 500, 500)]);
   await act("A", action);
   await act("A", action); // sent twice
+  await refused("A", { ...action, players: [row("A", 500, 400), row("C", 500, 600)] } as LedgerAction, "already_recorded"); // new figures, old id
   expect((await ledger()).book.open!.games).toHaveLength(1);
   expect(await net()).toEqual({ A: 150, C: 0, B: -150 });
 });
@@ -78,7 +79,10 @@ it("records a finished table by itself", async () => {
   const send = async (command: TableCommand) => ({ game } = await call("D", `/games/${game.id}/commands`, { id: crypto.randomUUID(), version: game.version, command }));
   await send({ type: "deal" });
   await send({ type: "fold", player: "D" });
-  expect((await ledger()).live).toEqual([{ startedAt: expect.any(Number), host: { id: "D", name: "Invented D" } }]);
+  expect((await ledger()).live).toEqual([]); // only admins are told
+  expect((await call("A", "/ledger")).live).toEqual([{ startedAt: expect.any(Number), host: { id: "D", name: "Invented D" } }]);
+  // Someone at the table tries to get their own figures in first.
+  await refused("E", { type: "record", game: game.id, place: "", players: [row("D", 500, 0), row("E", 500, 1000)] }, "already_recorded");
   await refused("A", { type: "closeSemester", name: "Term one" }, "still_busy");
   await send({ type: "end" });
   const { result } = (await ledger()).book.open!.games[1]!;
@@ -105,7 +109,14 @@ it("corrects a result only when everyone it affects agrees, as a new entry", asy
   await refused("D", propose(game.seq, right), "not_in_game");
   await refused("A", propose(game.seq, [row("A", 500, 670), row("B", 1000, 850), row("C", 500, 500)]), "not_zero");
   await refused("A", propose(game.seq, [row("A", 500, 650), row("B", 1000, 850)]), "unknown_player");
-  await refused("A", propose(game.seq, [row("A", 600, 750), row("B", 1000, 850), row("C", 500, 500)]), "no_change");
+  await refused("A", propose(game.seq, [row("A", 500, 650), row("B", 1000, 850), row("C", 500, 500)]), "no_change");
+  // Figures of someone whose balance stays the same still need their agreement.
+  const sly = propose(game.seq, [row("A", 500, 651), row("B", 1000, 849), row("C", 9000, 9000)]);
+  await act("A", sly);
+  await act("B", { type: "answer", proposal: sly.id, answer: "approve" });
+  expect((await ledger()).proposals[0]!.changes.map((c) => c.id)).toEqual(["A", "B", "C"]);
+  await act("C", { type: "answer", proposal: sly.id, answer: "decline" });
+  expect((await call("F", "/ledger")).lapsed[0]).toMatchObject({ id: sly.id, outcome: "declined", declinedBy: { id: "C" } });
 
   const proposal = propose(game.seq, right);
   await act("B", proposal); // B is not affected, so this approves nothing yet
@@ -168,6 +179,39 @@ it("closes a semester for good, and the next one starts at zero", async () => {
   expect(book.semesters.map((s) => [s.name, s.games.length])).toEqual([["Term one", 14], ["Term two", 1]]);
   for (const s of book.semesters) expect(balances(s.games).reduce((sum, b) => sum + b.change, 0)).toBe(0);
   expect((await checkLedger(entries, null)).ok).toBe(true);
+});
+
+it("keeps a finished table until there is a semester to put it in", async () => {
+  // As if the game had been running since before the ledger existed.
+  await act("A", { type: "startSemester", name: "Term three" });
+  let { game } = await call("D", "/games", { players: ["D", "E"], firstDealer: "D", buyIn: 500, blinds: { smallBlind: 10, bigBlind: 20, ante: 0 }, place: "" });
+  await env.DB.prepare("UPDATE games SET ended_at = 1 WHERE id = ?").bind(game.id).run();
+  await act("A", { type: "closeSemester", name: "Term three" });
+  await env.DB.prepare("UPDATE games SET ended_at = NULL WHERE id = ?").bind(game.id).run();
+  ({ game } = await call("D", `/games/${game.id}/commands`, { id: crypto.randomUUID(), version: game.version, command: { type: "end" } }));
+  expect(game.state.phase).toBe("ended");
+  const before = (await ledger()).entries.length;
+  await act("A", { type: "startSemester", name: "Term four" });
+  await call("E", "/games/current"); // the next look by anyone from the game
+  const { entries, book } = await ledger();
+  expect([entries.length, book.open!.games.map((g) => g.result.game)]).toEqual([before + 2, [game.id]]);
+});
+
+it("limits how many permanent entries one player can add in a day", async () => {
+  const seq = (await ledger()).book.open!.games[0]!.seq;
+  let refusals = 0;
+  for (let i = 0; i < 16 && refusals === 0; i++) {
+    const { status, error } = await act("E", { type: "object", result: seq, reason: "again" });
+    if (status === 409) {
+      expect(error).toBe("too_many");
+      refusals++;
+      break;
+    }
+    const objection = (await ledger()).book.open!.games[0]!.objections.at(-1)!;
+    if ((await act("E", { type: "withdrawObjection", objection: objection.seq })).status === 409) refusals++;
+  }
+  expect(refusals).toBe(1);
+  expect((await act("D", { type: "object", result: seq, reason: "me too" })).status).toBe(200); // others are not affected
 });
 
 it("shows no email address or Google account to anyone", async () => {

@@ -12,3 +12,5 @@ export const SEMESTER_NAME_MAX = 40;
 export const PLACE_MAX = 40;
 export const REASON_MAX = 200;
 export const PROPOSAL_DAYS = 7;
+/** Entries and proposals one player may add in 24 hours. They can never be removed, so nobody may flood the ledger. */
+export const LEDGER_DAILY_LIMIT = 30;

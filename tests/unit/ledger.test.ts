@@ -65,7 +65,22 @@ describe("who owes whom", () => {
 });
 
 describe("reading the ledger", () => {
-  const correct = (o: Record<string, number>, before: Record<string, number>, of = 2): EntryBody => ({ type: "correction", result: of, proposal: "p", reason: "typo", approvedBy: [], players: rowsFor(o), changes: changesBetween(nets(before), rowsFor(o)) });
+  const correct = (o: Record<string, number>, before: Record<string, number>, of = 2): EntryBody => ({ type: "correction", result: of, proposal: "p", reason: "typo", approvedBy: [by], players: rowsFor(o), changes: changesBetween(rowsFor(before), rowsFor(o)) });
+
+  it("a correction answers only the objections of those who agreed to it", async () => {
+    const stored = await chain([START, result({ a: -100, b: 100 }), { type: "objection", result: 2, reason: "wrong" }]);
+    const entries = stored.map((s) => s.entry);
+    const agreed = { seq: 4, at: 4, by, ...correct({ a: -50, b: 50 }, { a: -100, b: 100 }) } as Extract<Entry, { type: "correction" }>;
+    const open = (approvedBy: { id: string; name: string }[]) => readBook([...entries, { ...agreed, approvedBy }]).open!.games[0]!.objections[0]!.open;
+    expect([open([person("a")]), open([person("a"), by])]).toEqual([true, false]);
+  });
+
+  it("lists everyone whose figures change, even when their balance does not", () => {
+    const old = rowsFor({ a: 10, b: -10, c: 0 });
+    const next = [old[0]!, old[1]!, { ...old[2]!, boughtIn: 9000, stack: 9000 }, { ...person("f"), boughtIn: 700, stack: 700 }];
+    expect(changesBetween(old, next).map((c) => [c.id, c.change])).toEqual([["c", 0], ["f", 0]]);
+    expect(changesBetween(old, old)).toEqual([]);
+  });
 
   it("applies corrections as new entries, and closes earlier objections", async () => {
     const stored = await chain([START, result({ a: -100, b: 100 }), { type: "objection", result: 2, reason: "wrong" }, correct({ a: -50, b: 20, c: 30 }, { a: -100, b: 100 }), { type: "objection", result: 2, reason: "still wrong" }]);
@@ -112,6 +127,15 @@ describe("the chain", () => {
       const last = path.at(-1)!;
       target[last] = typeof target[last] === "number" ? (target[last] as number) + 1 : `${target[last]}!`;
       expect(await checkLedger(bad, null), path.join(".")).toEqual({ ok: false, problem: "altered", seq: i + 1 });
+    }
+  });
+
+  it("reports entries that are not even shaped like entries, instead of failing", async () => {
+    const good = await sample();
+    for (const entry of [null, {}, { ...good[1]!.entry, players: undefined }]) {
+      const hash = await hashEntry(good[0]!.hash, entry); // even with a matching hash
+      const bad = [good[0]!, { entry, hash } as unknown as Stored];
+      expect(await checkLedger(bad, null)).toMatchObject({ ok: false, seq: 2 });
     }
   });
 

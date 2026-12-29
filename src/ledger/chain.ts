@@ -45,8 +45,12 @@ export type CheckResult =
 export async function checkLedger(rows: Stored[], remembered: Remembered | null): Promise<CheckResult> {
   let previous = FIRST_PREVIOUS_HASH;
   for (const [i, { entry, hash }] of rows.entries()) {
-    if (entry.seq !== i + 1 || (await hashEntry(previous, entry)) !== hash) return { ok: false, problem: "altered", seq: i + 1 };
-    if (total(entry) !== 0) return { ok: false, problem: "unbalanced", seq: entry.seq };
+    try {
+      if (entry.seq !== i + 1 || (await hashEntry(previous, entry)) !== hash) return { ok: false, problem: "altered", seq: i + 1 };
+      if (total(entry) !== 0) return { ok: false, problem: "unbalanced", seq: i + 1 };
+    } catch {
+      return { ok: false, problem: "altered", seq: i + 1 }; // not even shaped like an entry
+    }
     previous = hash;
   }
   if (remembered && rows[remembered.seq - 1]?.hash !== remembered.hash) return { ok: false, problem: "rewritten", seq: remembered.seq };

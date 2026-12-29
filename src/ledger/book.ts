@@ -65,8 +65,8 @@ export function readBook(entries: Entry[]): Book {
         game.players = e.players;
         game.nets = addUp([game.nets, e.changes]);
         game.latest = e.seq;
-        // The people affected agreed on new figures, which answers what was raised before.
-        for (const o of game.objections) o.open = false;
+        // Agreeing to new figures answers your own objection, but nobody else's.
+        for (const o of game.objections) if (e.approvedBy.some((p) => p.id === o.by.id)) o.open = false;
         break;
       }
       case "objection":
@@ -124,10 +124,12 @@ export function detailed(games: Game[]): Debt[] {
     .sort((a, b) => b.amount - a.amount || byId(a.from, b.from) || byId(a.to, b.to));
 }
 
-/** New figures against old ones. People whose balance stays the same are left out. */
-export function changesBetween(nets: Change[], rows: Row[]): Change[] {
-  const now = rows.map(({ id, name, stack, boughtIn }) => ({ id, name, change: stack - boughtIn }));
-  return addUp([now, nets.map((n) => ({ ...n, change: -n.change }))]).filter((c) => c.change !== 0);
+/** Everyone whose figures differ, with the effect on their balance. All of them have to agree. */
+export function changesBetween(before: Row[], after: Row[]): Change[] {
+  return after.flatMap(({ id, name, boughtIn, stack }) => {
+    const old = before.find((r) => r.id === id) ?? { boughtIn: 0, stack: 0 };
+    return old.boughtIn === boughtIn && old.stack === stack ? [] : [{ id, name, change: stack - boughtIn - (old.stack - old.boughtIn) }];
+  });
 }
 
 function addUp(lists: Change[][]): Change[] {

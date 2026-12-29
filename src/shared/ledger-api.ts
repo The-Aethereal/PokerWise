@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { MAX_CHIPS } from "../engine/engine";
-import type { Person, Proposal, Stored } from "../ledger/types";
+import type { Lapsed, Person, Proposal, Stored } from "../ledger/types";
 import { MAX_LEDGER_PLAYERS } from "./config";
 import type { PlayerName } from "./games";
 
@@ -40,13 +40,17 @@ export type LedgerProblem =
   | "not_zero"
   | "no_change"
   | "correction_waiting"
-  | "not_affected";
+  | "not_affected"
+  | "already_recorded"
+  | "too_many";
 
 export interface LedgerResponse {
   entries: Stored[];
   proposals: Proposal[];
+  /** Recent corrections that were declined, cancelled or not answered in time. */
+  lapsed: Lapsed[];
   /** Current names, for nicknames. Entries carry their own names. */
   names: Record<string, PlayerName>;
-  /** Games being played now, which keep a semester from closing. */
+  /** Games being played now, which keep a semester from closing. Sent to admins only. */
   live: { startedAt: number; host: Person }[];
 }
