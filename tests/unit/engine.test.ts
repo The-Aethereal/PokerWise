@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { apply, createGame, options, potTotal, readyPlayers, showsFirst } from "../../src/engine/engine";
+import { apply, contenders, createGame, options, potTotal, readyPlayers, showsFirst } from "../../src/engine/engine";
 import { MAX_UNDO, record, undo, type Recorded } from "../../src/engine/history";
 import { buildPots } from "../../src/engine/pots";
 import type { Blinds, Command, GameEvent, GameState, Pot } from "../../src/engine/types";
@@ -21,7 +21,7 @@ class Game {
     this.state = state;
     this.events = events;
     expect(chips(state)).toBe(bought(state));
-    if (command.type !== "rebuy" && command.type !== "join" && !events.some((e) => e.type === "rebuy")) expect(bought(state)).toBe(total);
+    if (command.type !== "rebuy" && command.type !== "join" && command.type !== "unseat" && !events.some((e) => e.type === "rebuy")) expect(bought(state)).toBe(total);
     return this;
   }
   deal = () => this.do({ type: "deal" });
@@ -241,11 +241,60 @@ describe("rebuys and seats", () => {
 
   it("refuses impossible tables", () => {
     const make = (players: string[], extra = {}) => () => createGame({ players, firstDealer: players[0]!, buyIn: 500, blinds: BLINDS, ...extra });
-    expect(make(["A"])).toThrow("need_two_players");
+    expect(make([])).toThrow("need_two_players");
+    new Game({ A: 500 }).refuses({ type: "deal" }, "need_two_players");
     expect(make([..."ABCDEFGHIJ"])).toThrow("table_full");
     expect(make(["A", "A"])).toThrow("already_seated");
     expect(make(["A", "B"], { buyIn: 10 })).toThrow("bad_amount");
     expect(make(["A", "B"], { buyIn: 500.5 })).toThrow("bad_amount");
+  });
+});
+
+describe("away and leaving", () => {
+  const away = (player: string): Command => ({ type: "away", player });
+
+  it("checks for an away player when that is free, and folds otherwise", () => {
+    const g = new Game({ A: 500, B: 500, C: 500 }).deal().play("A call", "B call");
+    g.do(away("C")); // the big blind may check
+    expect([g.state.hand!.street, g.toAct]).toEqual(["flop", "B"]);
+    g.play("B check"); // C checks by itself
+    expect(g.toAct).toBe("A");
+    g.play("A 50", "B call");
+    expect([g.state.hand!.street, g.state.seats[2]!.folded, g.toAct]).toEqual(["turn", true, "B"]);
+  });
+
+  it("sits an away player out from the next hand until they return", () => {
+    const g = new Game({ A: 500, B: 500, C: 500 }).deal().do(away("A")).play("B fold").deal();
+    expect(g.state.seats[0]!.dealtIn).toBe(false);
+    g.play("B fold").do({ type: "back", player: "A" }).deal();
+    expect([g.state.seats[0]!.dealtIn, g.bet("A")]).toEqual([true, 20]);
+  });
+
+  it("does not take an all-in player's chance to win", () => {
+    const g = new Game({ A: 500, B: 100, C: 500 }).deal().play("A call", "B 100").do(away("B")).play("C call", "A call");
+    g.play("C check", "A check", "C check", "A check", "C check", "A check").award(0, "B");
+    expect(g.stack("B")).toBe(300);
+    expect(contenders(new Game({ A: 500, B: 100 }).deal().play("A 500", "B call").do(away("B")).state)).toEqual(["A"]);
+  });
+
+  it("keeps the chips of someone who left, and never deals them in again", () => {
+    const g = new Game({ A: 500, B: 500, C: 500 }).deal().do({ type: "leave", player: "A" }).play("B fold");
+    g.refuses({ type: "sitIn", player: "A" }, "not_now").refuses({ type: "back", player: "A" }, "not_now").refuses({ type: "rebuy", player: "A", amount: 5 }, "not_now");
+    expect([g.stack("A"), readyPlayers(g.state)]).toEqual([500, ["B", "C"]]);
+  });
+
+  it("finishes the hand when everyone is away", () => {
+    const g = new Game({ A: 500, B: 500, C: 500 }).deal().do(away("B")).do(away("C")).do(away("A"));
+    expect(["between", "showdown"]).toContain(g.state.phase);
+  });
+
+  it("arranges seats before the first hand only", () => {
+    const g = new Game({ A: 500, B: 500, C: 500 }).do({ type: "order", players: ["C", "A", "B"], firstDealer: "B" });
+    expect([g.state.seats.map((s) => s.id).join(""), g.state.button]).toEqual(["CAB", "B"]);
+    g.refuses({ type: "order", players: ["C", "A"], firstDealer: "C" }, "unknown_player");
+    g.do({ type: "unseat", player: "B" });
+    expect([g.state.seats.length, g.state.button]).toEqual([2, "C"]);
+    g.deal().refuses({ type: "unseat", player: "A" }, "not_now").refuses({ type: "order", players: ["A", "C"], firstDealer: "A" }, "not_now");
   });
 });
 
@@ -280,6 +329,14 @@ describe("undo", () => {
     const r = all(start(), ...many);
     expect(r.past).toHaveLength(MAX_UNDO);
     expect(r.past[0]!.before.seats[0]!.stack).toBe(505);
+  });
+
+  it("never brings back someone who left", () => {
+    let r = all(start(), ...hand.slice(0, 2), { type: "leave", player: "C" });
+    while (r.past.length) {
+      r = undo(r).next;
+      expect([r.state.seats[2]!.left, chips(r.state)]).toEqual([true, 1500]);
+    }
   });
 
   it("never removes someone who joined", () => {
@@ -320,7 +377,7 @@ describe("random games", () => {
     const rnd = random(run);
     const int = (from: number, to: number) => from + Math.floor(rnd() * (to - from + 1));
     const pick = <T>(list: T[]) => list[int(0, list.length - 1)]!;
-    const seen = { sidePots: 0, chops: 0, rebuys: 0, waiting: 0, shortRaises: 0, showdowns: 0 };
+    const seen = { sidePots: 0, chops: 0, rebuys: 0, waiting: 0, shortRaises: 0, showdowns: 0, away: 0 };
     let hands = 0;
     let problem = "";
     const balanced = (s: GameState) => {
@@ -347,8 +404,9 @@ describe("random games", () => {
 
       for (let n = 0; n < 12 && hands < 2500; n++) {
         for (const seat of state.seats) {
+          if (seat.left) continue;
           if (seat.stack === 0 ? rnd() < 0.8 : rnd() < 0.1) go({ type: "rebuy", player: seat.id, amount: int(1, state.buyIn) });
-          if (rnd() < 0.05) go({ type: seat.sittingOut ? "sitIn" : "sitOut", player: seat.id });
+          if (rnd() < 0.05 && !seat.left) go({ type: seat.sittingOut ? "sitIn" : "sitOut", player: seat.id });
         }
         if (state.seats.length < 9 && rnd() < 0.05) go({ type: "join", player: `j${hands}`, after: pick(state.seats).id });
         if (readyPlayers(state).length < 2) break;
@@ -363,7 +421,13 @@ describe("random games", () => {
           if (!seat.dealtIn || seat.folded || seat.stack === 0) throw new Error("asked someone who cannot act");
           if (rnd() < 0.03) {
             const who = pick(state.seats);
-            if (who.waitingRebuy === 0) go({ type: "rebuy", player: who.id, amount: int(1, state.buyIn) });
+            if (who.waitingRebuy === 0 && !who.left) go({ type: "rebuy", player: who.id, amount: int(1, state.buyIn) });
+          }
+          if (rnd() < 0.01) {
+            const who = pick(state.seats);
+            if (!who.left) go(who.away ? { type: rnd() < 0.7 ? "back" : "leave", player: who.id } : { type: "away", player: who.id });
+            seen.away++;
+            continue; // the turn may have moved
           }
           const r = rnd();
           if (o.raise && r < 0.35) {

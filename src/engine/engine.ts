@@ -19,7 +19,7 @@ export interface NewGame {
 }
 
 export function createGame({ players, firstDealer, buyIn, blinds }: NewGame): GameState {
-  require(players.length >= 2, "need_two_players");
+  require(players.length >= 1, "need_two_players"); // the rest may still be on their way; dealing needs two
   require(players.length <= MAX_PLAYERS, "table_full");
   require(new Set(players).size === players.length, "already_seated");
   require(players.includes(firstDealer), "unknown_player");
@@ -106,6 +106,7 @@ function run(state: GameState, command: Command, events: GameEvent[]): void {
       return award(state, command.pot, command.winners, events);
     case "rebuy": {
       const seat = find(state, command.player);
+      require(!seat.left, "not_now");
       require(isAmount(command.amount) && command.amount <= state.buyIn, "bad_amount");
       if (state.phase !== "between" && isLive(seat)) {
         // One waiting request at a time, so the limit per rebuy cannot be passed by asking twice.
@@ -121,9 +122,45 @@ function run(state: GameState, command: Command, events: GameEvent[]): void {
     case "sitIn": {
       const seat = find(state, command.player);
       const out = command.type === "sitOut";
-      require(seat.sittingOut !== out, "not_now");
+      require(seat.sittingOut !== out && !seat.left, "not_now");
+      if (!out) seat.away = false;
       seat.sittingOut = out; // Takes effect from the next hand.
       events.push({ type: command.type, player: seat.id });
+      return;
+    }
+    case "away":
+    case "leave": {
+      const seat = find(state, command.player);
+      require(command.type === "leave" ? !seat.left : !seat.away, "not_now");
+      seat.away = true;
+      seat.sittingOut = true; // from the next hand
+      if (command.type === "leave") seat.left = true;
+      events.push({ type: command.type, player: seat.id });
+      actForAway(state, events);
+      return;
+    }
+    case "back": {
+      const seat = find(state, command.player);
+      require(seat.away && !seat.left, "not_now");
+      seat.away = false;
+      seat.sittingOut = false;
+      events.push({ type: "back", player: seat.id });
+      return;
+    }
+    case "unseat": {
+      require(state.handNumber === 0 && state.seats.length > 1, "not_now");
+      const i = state.seats.indexOf(find(state, command.player));
+      state.seats.splice(i, 1);
+      if (state.button === command.player) state.button = state.seats[i % state.seats.length]!.id;
+      events.push({ type: "unseat", player: command.player });
+      return;
+    }
+    case "order": {
+      require(state.handNumber === 0, "not_now");
+      require(command.players.length === state.seats.length && new Set(command.players).size === state.seats.length, "unknown_player");
+      state.seats = command.players.map((id) => find(state, id));
+      state.button = find(state, command.firstDealer).id;
+      events.push({ type: "order" });
       return;
     }
     case "blinds":
@@ -242,6 +279,7 @@ function advance(state: GameState, from: string, events: GameEvent[]): void {
     const next = clockwise(state, from).find((s) => needsToAct(state, s));
     if (next) {
       hand.toAct = next.id;
+      actForAway(state, events);
       return;
     }
   }
@@ -267,6 +305,17 @@ function advance(state: GameState, from: string, events: GameEvent[]): void {
   // With one possible winner there is nothing to decide.
   hand.pots.forEach((pot, i) => pot.eligible.length === 1 && give(state, i, pot.eligible, events));
   finishIfAwarded(state, events);
+}
+
+/** Someone who is away must not hold up the game. Each call moves the hand on, so this ends. */
+function actForAway(state: GameState, events: GameEvent[]): void {
+  const can = options(state);
+  if (can && find(state, can.player).away) act(state, { type: can.canCheck ? "check" : "fold", player: can.player }, events);
+}
+
+/** Players who still have to say who won. Nobody waits for someone who is away. */
+export function contenders(state: GameState): string[] {
+  return state.phase === "showdown" ? live(state).filter((s) => !s.away).map((s) => s.id) : [];
 }
 
 function needsToAct(state: GameState, seat: Seat): boolean {
@@ -361,7 +410,7 @@ function checkBlinds({ smallBlind, bigBlind, ante }: Blinds, buyIn: number): voi
 }
 
 function emptySeat(id: string): Seat {
-  return { id, stack: 0, boughtIn: 0, waitingRebuy: 0, sittingOut: false, missedHand: false, dealtIn: false, folded: false, bet: 0, inPot: 0, acted: false };
+  return { id, stack: 0, boughtIn: 0, waitingRebuy: 0, sittingOut: false, away: false, left: false, missedHand: false, dealtIn: false, folded: false, bet: 0, inPot: 0, acted: false };
 }
 
 function require(condition: unknown, problem: Problem): asserts condition {

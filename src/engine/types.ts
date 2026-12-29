@@ -13,6 +13,10 @@ export interface Seat {
   /** A rebuy asked for during a live hand. It joins the stack when the hand ends. */
   waitingRebuy: number;
   sittingOut: boolean;
+  /** Not responding. Checks when that is free, otherwise folds, until they return. */
+  away: boolean;
+  /** Gone for good. Their chips stay here for the final count. */
+  left: boolean;
   /** Was not dealt into an earlier hand, so posts a big blind on coming in. */
   missedHand: boolean;
   dealtIn: boolean;
@@ -83,6 +87,10 @@ export type Command =
   | { type: "sitOut"; player: string }
   | { type: "sitIn"; player: string }
   | { type: "blinds"; blinds: Blinds }
+  | { type: "away" | "back" | "leave"; player: string }
+  /** Before the first hand only: takes someone away again, or changes the seat order. */
+  | { type: "unseat"; player: string }
+  | { type: "order"; players: string[]; firstDealer: string }
   /** `after` is the player on the newcomer's right-hand side, one seat earlier. */
   | { type: "join"; player: string; after: string }
   | { type: "end" };
@@ -97,7 +105,8 @@ export type GameEvent =
   | { type: "won"; player: string; amount: number; pot: number; chop: boolean }
   | { type: "rebuy"; player: string; amount: number }
   | { type: "rebuyWaiting"; player: string; amount: number }
-  | { type: "sitOut" | "sitIn" | "join"; player: string }
+  | { type: "sitOut" | "sitIn" | "join" | "away" | "back" | "leave" | "unseat"; player: string }
+  | { type: "order" }
   | { type: "blinds"; smallBlind: number; bigBlind: number; ante: number }
   | { type: "end" };
 

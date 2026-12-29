@@ -4,6 +4,8 @@ import { RuleError, type Command, type GameEvent, type GameState } from "./types
 
 export const MAX_UNDO = 10;
 
+const LASTING = new Set<Command["type"]>(["join", "unseat", "order", "away", "back", "leave"]);
+
 interface Step {
   before: GameState;
   /** What the step did, so the log can say what was taken back. */
@@ -17,9 +19,9 @@ export interface Recorded {
 
 export function record({ state, past }: Recorded, command: Command): { next: Recorded; events: GameEvent[] } {
   const { state: after, events } = apply(state, command);
-  if (command.type === "join") {
-    // A newcomer stays at the table whatever is undone, so they are added to every earlier step too.
-    return { next: { state: after, past: past.map((s) => ({ ...s, before: apply(s.before, command).state })) }, events };
+  if (LASTING.has(command.type)) {
+    // Who is at the table is not something to undo, so it is changed in every earlier step too.
+    return { next: { state: after, past: past.map((s) => ({ ...s, before: applyIfPossible(s.before, command) })) }, events };
   }
   if (command.type === "end") return { next: { state: after, past: [] }, events };
   // During a hand, undo reaches back into the hand just finished. Between hands, only that one.
@@ -28,6 +30,16 @@ export function record({ state, past }: Recorded, command: Command): { next: Rec
     ({ before, event }) => before.handNumber >= oldest || (event.type === "dealt" && event.hand === oldest),
   );
   return { next: { state: after, past: steps.slice(-MAX_UNDO) }, events };
+}
+
+/** Earlier steps can differ, for example when someone was already away then. */
+function applyIfPossible(state: GameState, command: Command): GameState {
+  try {
+    return apply(state, command).state;
+  } catch (error) {
+    if (error instanceof RuleError) return state;
+    throw error;
+  }
 }
 
 export function undo({ past }: Recorded): { next: Recorded; undone: GameEvent } {
