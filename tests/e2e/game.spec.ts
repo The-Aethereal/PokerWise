@@ -209,5 +209,6 @@ test("a nine-player table is readable at both sizes in every theme", async ({ pa
   await other.getByRole("button", { name: "End the game" }).click();
   await tap(other, "End the game for everyone");
   await expect(page.getByRole("heading", { name: "Final result" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Share the result" })).toBeVisible(); // everything has arrived
   await look(page, "results");
 });

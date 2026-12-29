@@ -137,6 +137,28 @@ test("six phones finish an online game, and every phone proves every hand", asyn
   }
   await expect(host.locator(".plate-cards")).toHaveCount(1);
   await finish(host);
+
+  // Afterwards: the night, the hands again with one's own cards, and statistics.
+  await expect(host.getByText("Biggest Pot", { exact: true })).toBeVisible();
+  await look(host, "online-final");
+  await host.getByRole("link", { name: "See it in the ledger" }).click();
+  await host.getByRole("link", { name: "Look back at the hands" }).click();
+  await expect(host.getByRole("heading", { name: "Hand 1" })).toBeVisible();
+  await expect(host.locator(".plate-cards")).toHaveCount(1); // only the viewer's own, at first
+  for (let i = 0; i < 4; i++) await host.getByRole("button", { name: "Next", exact: true }).click();
+  await look(host, "replay");
+  await host.getByLabel("Which hand?").selectOption({ label: "Hand 2" });
+  while (await host.getByRole("button", { name: "Next", exact: true }).isVisible()) await host.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(host.locator(".replay .board .face")).toHaveCount(5);
+  await host.goto("/ledger/player/test-player-29");
+  await expect(host.getByText("Joins before the flop")).toBeVisible();
+  await expect(host.getByText("Only you see this.")).toBeVisible();
+  await look(host, "stats");
+  await phones[1]!.goto("/ledger/player/test-player-29");
+  await expect(phones[1]!.getByText("Net, all time")).toBeVisible();
+  await expect(phones[1]!.getByText("Joins before the flop")).toHaveCount(0);
+  await host.goto("/ledger/leaders");
+  await look(host, "leaders");
   expect(errors).toEqual([]);
 });
 

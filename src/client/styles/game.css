@@ -278,3 +278,10 @@ section.setup-column { gap: 12px; }
 @media (min-width: 860px) {
   .game, .game:has(.raise), .game:has(.my-cards), .game:has(.my-cards):has(.raise) { max-width: 1320px; grid-template: auto 1fr / 1fr 400px; column-gap: 28px; padding: 16px 28px 28px; }
 }
+
+/* On a narrow phone the label makes way, but screen readers still hear it. */
+@media (max-width: 479px) {
+  .bar-button:has(.roomy) { padding: 0 10px; }
+  .roomy { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+.game-bar h1 { min-width: 0; }

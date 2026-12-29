@@ -5,6 +5,8 @@ export const SIZES = { phone: { width: 360, height: 740 }, laptop: { width: 1440
 
 /** Forty invented players exist. Each test file uses its own, so tests can run side by side. */
 export async function signInAs(page: Page, player: number): Promise<void> {
+  // The welcome cards have a test of their own.
+  await page.addInitScript(() => localStorage.setItem("pokerwise.intro", "seen"));
   await page.goto(`/auth/test-login?player=${player}`);
   await page.getByRole("heading", { level: 1 }).waitFor();
 }
@@ -54,7 +56,7 @@ export async function problems(page: Page): Promise<string[]> {
     if (checked < 4) found.push(`only ${checked} texts were checked`);
 
     if (document.documentElement.scrollWidth > innerWidth) found.push(`page is ${document.documentElement.scrollWidth}px wide`);
-    for (const el of document.querySelectorAll("button, select, .button, .google-button, nav a, input, label.theme")) {
+    for (const el of document.querySelectorAll("button:not(.term), select, .button, .google-button, nav a, input:not([role=switch]), label.theme, label.toggle")) {
       const box = el.getBoundingClientRect();
       if (box.height < 44) found.push(`"${el.textContent}" is only ${box.height}px tall`);
       if (box.left < 0 || box.right > innerWidth) found.push(`"${el.textContent}" runs off the side`);

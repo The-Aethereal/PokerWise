@@ -98,7 +98,7 @@ function Table({ control, me, own, play }: { control: GameControl; me: string; o
         {mine && !dealsCards(game.mode) && (
           <button className="bar-button" type="button" aria-disabled={game.undoSteps === 0} onClick={() => game.undoSteps > 0 && control.send({ type: "undo" })}>
             <UndoIcon />
-            {t("game.undo")}
+            <span className={own ? "roomy" : undefined}>{t("game.undo")}</span>
           </button>
         )}
         {own && (

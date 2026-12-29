@@ -82,3 +82,16 @@ Choices made where the brief was silent, newest phase last.
 - **Win chances** are exact with one or two cards to come and otherwise estimated from 6,000 random boards, always on the viewer's own device.
 - **A table screen needs no sign-in.** It shows a random code, and a player at the table links it by scanning. That code opens only what everyone at the table sees, and is forgotten after two days.
 - **Finished hands** go to D1 as one record each, with only the cards everyone saw. The latest two stay with the table until undo can no longer reach them.
+- **After an independent review, the check also compares every card's place, the full list of promises and the dealing order** with what the phone saw before it gave its number away. A phone that took no part shows "Checked" instead of "Fair", and a failed hand stays visible until dismissed.
+- **Pausing cancels a shuffle in progress**, and an all-in board waits until play resumes.
+
+## Phase 6
+
+- **The practice hand runs on the real rules engine and the real table screen**, with a fixed script, so it cannot teach something the game does differently.
+- **Own hidden cards are kept only on the player's device** for replays, for the last 30 games. The server has already deleted them.
+- **Only people who played a game can replay its hands** or read its log afterwards, because hands reveal playing styles, which are private.
+- **Awards need someone to stand out:** ties give none, and most need a minimum number of hands or moves. They are calculated from counts kept while the game runs.
+- **Playing style** counts hands with the usual definitions: joining (VPIP), raising before the flop (PFR), and bets and raises per call. The interface uses plain words for them.
+- **The welcome cards show once per browser**, and the hint switch belongs to the device.
+- **Poker words in help text are marked `[[term|shown words]]`** in the language files, and a test checks that each one has a glossary entry.
+

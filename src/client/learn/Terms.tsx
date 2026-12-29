@@ -19,7 +19,7 @@ export function Rich({ text }: { text: string }) {
         if (!term) return <Fragment key={i}>{part}</Fragment>;
         return (
           <button key={i} type="button" className="term" onClick={() => setOpen(term)}>
-            {shown ?? t(`term.${term}.name` as TextKey)}
+            {shown ?? t(`term.${term}.name` as TextKey).toLocaleLowerCase()}
           </button>
         );
       })}
