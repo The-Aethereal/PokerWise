@@ -89,6 +89,7 @@ export async function look(page: Page, name: string) {
   shot++;
   await page.locator("h1").first().waitFor();
   await page.evaluate(() => document.fonts.ready);
+  await expect(page.locator(".share [aria-disabled=true]")).toHaveCount(0); // the result image is drawn
   for (const [size, viewport] of Object.entries(SIZES)) {
     await page.setViewportSize(viewport);
     for (const theme of THEMES) {
