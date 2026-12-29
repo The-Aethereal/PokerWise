@@ -8,7 +8,7 @@ import { sha256 } from "../../src/server/bytes";
 const env = rawEnv as unknown as PokerWiseEnv & { TEST_MIGRATIONS: D1Migration[] };
 const ORIGIN = "https://pokerwise.test";
 const CLIENT = "client-for-tests";
-const bindings = { DB: env.DB, GOOGLE_CLIENT_ID: CLIENT, GOOGLE_CLIENT_SECRET: "not-a-real-secret", ADMIN_EMAILS: "boss@ee.iitr.ac.in" };
+const bindings = { DB: env.DB, GOOGLE_CLIENT_ID: CLIENT, GOOGLE_CLIENT_SECRET: "not-a-real-secret", ADMIN_EMAILS: "invented.asha@ee.iitr.ac.in" };
 
 let google: { privateKey: CryptoKey; publicKey: CryptoKey };
 let stranger: CryptoKey;
@@ -76,7 +76,7 @@ describe("Google sign-in", () => {
     for (const c of [session!, start.headers.get("set-cookie")!]) expect(c).toMatch(/^__Host-.*(?=.*HttpOnly)(?=.*Secure)(?=.*SameSite=Lax)/);
 
     const { user } = (await (await me(app, cookie)).json()) as { user: Record<string, unknown> };
-    expect(user).toMatchObject({ realName: "Asha Invented", nickname: null, theme: "velvet", language: "en", isAdmin: false });
+    expect(user).toMatchObject({ realName: "Asha Invented", nickname: null, theme: "velvet", language: "en", admin: null });
     expect(JSON.stringify(user)).not.toContain("g-1");
   });
 
@@ -112,9 +112,12 @@ describe("Google sign-in", () => {
     expect(await count("users")).toBe(2);
   });
 
-  it("marks the admin from the secret", async () => {
-    const { app, cookie } = await signIn({ claims: { email: "Boss@ee.iitr.ac.in" } });
-    expect(await (await me(app, cookie)).json()).toMatchObject({ user: { isAdmin: true } });
+  it("recognises the admin by player ID, never by email address", async () => {
+    const { app, cookie } = await signIn(); // `bindings` still names this address as an admin, the old way
+    const { user } = (await (await me(app, cookie)).json()) as { user: { id: string; admin: unknown } };
+    expect(user.admin).toBeNull();
+    const response = await app.request(`${ORIGIN}/api/me`, { headers: { cookie } }, { ...bindings, ADMIN_ID: user.id });
+    expect(await response.json()).toMatchObject({ user: { admin: "first" } });
   });
 
   it("says so when Google is not configured", async () => {
@@ -144,7 +147,7 @@ describe("sessions and profile", () => {
     const { app, cookie } = await signIn();
     const ok = await me(app, cookie, patch({ nickname: "  Ace  High ", theme: "neon" }));
     expect(await ok.json()).toMatchObject({ user: { nickname: "Ace High", theme: "neon" } });
-    for (const bad of [{ realName: "X" }, { isAdmin: true }, { email: "x@ee.iitr.ac.in" }, { theme: "pink" }, { nickname: "a\u202eb" }, { nickname: "a".repeat(21) }, null, []]) {
+    for (const bad of [{ realName: "X" }, { admin: "first" }, { email: "x@ee.iitr.ac.in" }, { theme: "pink" }, { nickname: "a\u202eb" }, { nickname: "a".repeat(21) }, null, []]) {
       expect((await me(app, cookie, patch(bad))).status, JSON.stringify(bad)).toBe(400);
     }
     expect(await (await me(app, cookie)).json()).toMatchObject({ user: { nickname: "Ace High", realName: "Asha Invented" } });

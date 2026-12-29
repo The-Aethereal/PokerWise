@@ -7,7 +7,7 @@ export interface Me {
   email: string;
   theme: Theme;
   language: string;
-  isAdmin: boolean;
+  admin: "first" | "backup" | null;
 }
 
 export type MeResponse = { user: Me | null };

@@ -1,17 +1,22 @@
+import { PLACE_MAX } from "../shared/config";
+import { cleanText } from "../shared/nickname";
 import type { Me } from "../shared/api";
+import { theLedger } from "./ledger";
 import type { CommandBody, GameProblem, GameView, LogEntry, Member, NewGameBody, TableView } from "../shared/games";
 
 interface GameRow {
   id: string;
   operator_id: string;
   ended_at: number | null;
+  created_at: number;
+  place: string | null;
 }
 
 type Outcome = { ok: true; game: GameView } | { ok: false; problem: GameProblem; game?: GameView };
 
 const tableFor = (env: PokerWiseEnv, id: string) => env.TABLES.get(env.TABLES.idFromName(id));
 
-const MINE = `SELECT id, operator_id, ended_at FROM games g
+const MINE = `SELECT id, operator_id, ended_at, created_at, place FROM games g
   WHERE (operator_id = ?1 OR EXISTS (SELECT 1 FROM game_players p WHERE p.game_id = g.id AND p.user_id = ?1))`;
 
 export async function listMembers(db: D1Database): Promise<Member[]> {
@@ -46,20 +51,28 @@ export async function startGame(env: PokerWiseEnv, me: Me, body: NewGameBody): P
   const known = await env.DB.prepare(`SELECT count(*) AS n FROM users WHERE id IN (${body.players.map(() => "?").join()})`).bind(...body.players).first<{ n: number }>();
   if (known!.n !== new Set(body.players).size) return { ok: false, problem: "unknown_player" };
 
+  const place = cleanText(body.place, PLACE_MAX);
+  if (!place.ok) return { ok: false, problem: "bad_text" };
+
   const id = crypto.randomUUID();
+  const now = Date.now();
   const table = tableFor(env, id);
-  const started = await table.start(body, me.id);
+  const started = await table.start({ players: body.players, firstDealer: body.firstDealer, buyIn: body.buyIn, blinds: body.blinds }, me.id);
   if (!started.ok) return started;
   try {
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO games (id, mode, operator_id, created_at) VALUES (?, 'real-cards-one-phone', ?, ?)").bind(id, me.id, Date.now()),
+      // Every game belongs to a semester. Without an open one no game row is written, and the seats below then fail.
+      env.DB.prepare(
+        `INSERT INTO games (id, mode, operator_id, created_at, place) SELECT ?, 'real-cards-one-phone', ?, ?, ?
+         WHERE (SELECT type FROM ledger_entries WHERE type IN ('semester_started', 'semester_closed') ORDER BY seq DESC LIMIT 1) = 'semester_started'`,
+      ).bind(id, me.id, now, place.value || null),
       ...body.players.map((p) => env.DB.prepare("INSERT INTO game_players (game_id, user_id) VALUES (?, ?)").bind(id, p)),
     ]);
   } catch (error) {
     await table.discard();
     return { ok: false, problem: takenBy(error) };
   }
-  return { ok: true, game: await openGame(env, { id, operator_id: me.id, ended_at: null }) };
+  return { ok: true, game: await openGame(env, { id, operator_id: me.id, ended_at: null, created_at: now, place: place.value || null }) };
 }
 
 export async function sendCommand(env: PokerWiseEnv, me: Me, id: string, body: CommandBody): Promise<Outcome | null> {
@@ -115,7 +128,7 @@ async function openGame(env: PokerWiseEnv, row: GameRow): Promise<GameView> {
 
 async function present(env: PokerWiseEnv, row: GameRow, view: TableView): Promise<GameView> {
   // The table is what counts. If saving the result failed earlier, the next look at the game saves it.
-  if (view.state.phase === "ended" && !row.ended_at) await saveResult(env.DB, row.id, view);
+  if (view.state.phase === "ended" && !row.ended_at) await saveResult(env, row, view);
   const { results } = await env.DB
     .prepare("SELECT id, real_name, nickname FROM users WHERE id = ?2 OR id IN (SELECT user_id FROM game_players WHERE game_id = ?1)")
     .bind(row.id, row.operator_id)
@@ -124,11 +137,20 @@ async function present(env: PokerWiseEnv, row: GameRow, view: TableView): Promis
   return { ...view, id: row.id, operatorId: row.operator_id, names };
 }
 
-async function saveResult(db: D1Database, id: string, { state }: TableView): Promise<void> {
+async function saveResult(env: PokerWiseEnv, row: GameRow, { state }: TableView): Promise<void> {
+  // The ledger comes first. Doing it twice is harmless, and the game counts as live until both are done.
+  await theLedger(env).recordGame({
+    game: row.id,
+    startedAt: row.created_at,
+    place: row.place,
+    hands: state.handNumber,
+    host: row.operator_id,
+    players: state.seats.map(({ id, boughtIn, stack }) => ({ id, boughtIn, stack })),
+  });
   const result = { hands: state.handNumber, players: state.seats.map(({ id, boughtIn, stack }) => ({ id, boughtIn, stack })) };
-  await db.batch([
-    db.prepare("UPDATE games SET ended_at = ?, result = ? WHERE id = ? AND ended_at IS NULL").bind(Date.now(), JSON.stringify(result), id),
-    db.prepare("UPDATE game_players SET active = 0 WHERE game_id = ?").bind(id),
+  await env.DB.batch([
+    env.DB.prepare("UPDATE games SET ended_at = ?, result = ? WHERE id = ? AND ended_at IS NULL").bind(Date.now(), JSON.stringify(result), row.id),
+    env.DB.prepare("UPDATE game_players SET active = 0 WHERE game_id = ?").bind(row.id),
   ]);
 }
 
@@ -137,5 +159,6 @@ function takenBy(error: unknown): GameProblem {
   const message = (error as Error).message;
   if (message.includes("UNIQUE") && message.includes("games.operator_id")) return "already_running";
   if (message.includes("UNIQUE") && message.includes("game_players.user_id")) return "already_playing";
+  if (message.includes("FOREIGN KEY")) return "no_semester";
   throw error;
 }

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cleanNickname } from "../../src/shared/nickname";
 import { checkEligibility } from "../../src/server/eligibility";
-import { isAdminEmail } from "../../src/server/accounts";
 
 const good = { email: "invented.person@ee.iitr.ac.in", email_verified: true, hd: "iitr.ac.in" };
 
@@ -43,15 +42,6 @@ describe("who may sign in", () => {
   it.each([false, "true", undefined, 1])("refuses email_verified = %o", (email_verified) =>
     expect(checkEligibility({ ...good, email_verified })).toEqual({ ok: false, reason: "unverified" }),
   );
-});
-
-describe("admin list", () => {
-  it("matches whole addresses only, and nobody when unset", () => {
-    expect(isAdminEmail("a@ee.iitr.ac.in", " x@cs.iitr.ac.in, A@ee.iitr.ac.in ")).toBe(true);
-    expect(isAdminEmail("a@ee.iitr.ac.in", "aa@ee.iitr.ac.in")).toBe(false);
-    expect(isAdminEmail("a@ee.iitr.ac.in", undefined)).toBe(false);
-    expect(isAdminEmail("", ",")).toBe(false);
-  });
 });
 
 describe("nicknames", () => {

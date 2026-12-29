@@ -6,10 +6,12 @@ import { THEMES } from "../shared/config";
 import { cleanNickname } from "../shared/nickname";
 import type { Me, MeResponse, SignInProblem } from "../shared/api";
 import { CommandBody, NewGameBody } from "../shared/games";
+import { LedgerAction } from "../shared/ledger-api";
 import { savePreferences, SESSION_SECONDS, signIn, signOut, userForToken, type Identity } from "./accounts";
 import { randomToken, sha256 } from "./bytes";
 import { checkEligibility } from "./eligibility";
 import { currentGame, listMembers, readGame, readLog, sendCommand, startGame, takeOver } from "./games";
+import { readLedger, theLedger } from "./ledger";
 import { authorizeUrl, exchangeCode, googleKeys, verifyIdToken, type Fetch, type GoogleClient } from "./google";
 import { testPlayer } from "./test-login";
 
@@ -129,6 +131,16 @@ export function createApp(fetcher: Fetch = (url, init) => fetch(url, init)): Hon
     return result.ok ? c.json({ game: result.game }) : c.json({ error: result.problem, game: result.game }, 409);
   };
 
+  app.get("/api/ledger", (c) => signedIn(c, async () => c.json(await readLedger(c.env.DB))));
+  app.post("/api/ledger", (c) =>
+    signedIn(c, async (me) => {
+      const action = LedgerAction.safeParse(await c.req.json().catch(() => null));
+      if (!action.success) return c.json({ error: "bad_request" }, 400);
+      const result = await theLedger(c.env).act(me.id, action.data);
+      return result.ok ? c.json(await readLedger(c.env.DB)) : c.json({ error: result.problem }, 409);
+    }),
+  );
+
   app.get("/api/members", (c) => signedIn(c, async () => c.json({ members: await listMembers(c.env.DB) })));
   app.get("/api/games/current", (c) => signedIn(c, async (me) => c.json({ game: await currentGame(c.env, me) })));
   app.post("/api/games", (c) =>
@@ -177,5 +189,5 @@ async function startSession(c: Ctx, who: Identity) {
 
 async function currentUser(c: Ctx) {
   const token = getCookie(c, SESSION);
-  return token ? userForToken(c.env.DB, token, Date.now(), c.env.ADMIN_EMAILS) : null;
+  return token ? userForToken(c.env.DB, token, Date.now(), c.env.ADMIN_ID) : null;
 }

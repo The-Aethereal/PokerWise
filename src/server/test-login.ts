@@ -5,5 +5,5 @@ const NAMES = ["Aarav", "Bela", "Chirag", "Diya", "Eshan", "Farah", "Gaurav", "H
 
 export function testPlayer(index: number): Identity | null {
   const name = NAMES[index - 1];
-  return name ? { sub: `pokerwise-test-login-${index}`, email: `player${index}@test.iitr.ac.in`, name: `Test ${name}` } : null;
+  return name ? { id: `test-player-${index}`, sub: `pokerwise-test-login-${index}`, email: `player${index}@test.iitr.ac.in`, name: `Test ${name}` } : null;
 }

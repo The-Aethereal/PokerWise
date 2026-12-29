@@ -11,6 +11,7 @@ export const NewGameBody = z.strictObject({
   firstDealer: id,
   buyIn: chips,
   blinds,
+  place: z.string().max(1000),
 });
 export type NewGameBody = z.infer<typeof NewGameBody>;
 
@@ -74,4 +75,4 @@ export interface Member extends PlayerName {
   playing: boolean;
 }
 
-export type GameProblem = Problem | "stale" | "not_operator" | "already_playing" | "already_running";
+export type GameProblem = Problem | "stale" | "not_operator" | "already_playing" | "already_running" | "no_semester" | "bad_text";

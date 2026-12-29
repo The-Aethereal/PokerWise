@@ -12,7 +12,12 @@ const app = createApp();
 
 /** Invented players, keyed by letter. */
 const people: Record<string, { id: string; cookie: string }> = {};
-beforeAll(() => applyD1Migrations(env.DB, env.TEST_MIGRATIONS));
+const bindings = { DB: env.DB, TABLES: env.TABLES, LEDGER: env.LEDGER };
+beforeAll(async () => {
+  await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
+  // Written directly, because these tests are about games. The ledger has its own.
+  await env.DB.prepare(`INSERT INTO ledger_entries VALUES (1, 'semester_started', NULL, '{"seq":1,"at":0,"by":{"id":"x","name":"x"},"type":"semester_started","name":"Test term"}', 'x')`).run();
+});
 beforeEach(async () => {
   await env.DB.batch(["game_players", "games", "sessions", "users"].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   for (const letter of "ABCDEF") {
@@ -26,12 +31,12 @@ async function call(who: string, path: string, body?: unknown) {
   const response = await app.request(
     `${ORIGIN}/api${path}`,
     { method: body === undefined ? "GET" : "POST", headers: { cookie: people[who]?.cookie ?? "", origin: ORIGIN }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) },
-    env,
+    bindings,
   );
   return { status: response.status, ...((await response.json()) as { game: GameView; error?: string; entries: LogEntry[]; members: unknown[] }) };
 }
 const id = (letter: string) => people[letter]!.id;
-const body = (letters: string, extra = {}) => ({ players: [...letters].map(id), firstDealer: id(letters[0]!), buyIn: 500, blinds: { smallBlind: 10, bigBlind: 20, ante: 0 }, ...extra });
+const body = (letters: string, extra = {}) => ({ players: [...letters].map(id), firstDealer: id(letters[0]!), buyIn: 500, blinds: { smallBlind: 10, bigBlind: 20, ante: 0 }, place: "", ...extra });
 const start = async (who: string, letters: string) => (await call(who, "/games", body(letters))).game;
 const send = (who: string, game: GameView, command: TableCommand, key: string = crypto.randomUUID()) =>
   call(who, `/games/${game.id}/commands`, { id: key, version: game.version, command });
