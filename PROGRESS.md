@@ -1,6 +1,6 @@
 # Progress
 
-**Phase 3 (Ledger): finished, not deployed yet.** The live site still shows phase 2. Next is phase 4, when Suryansh starts it.
+**Phase 3 (Ledger): finished and live.** The first admin still has to set `ADMIN_ID` and start a semester (README, step 5). Next is phase 4, when Suryansh starts it.
 
 ## Works
 - Google sign-in for IITR accounts only, profile, five themes, English language file, privacy page
