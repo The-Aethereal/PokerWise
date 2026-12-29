@@ -25,7 +25,7 @@ export function You({ me, onChange }: Props) {
         <div className="you-main">
           <section className="table-panel seat-panel" aria-label={t("you.seat")}>
             <Seat player={{ realName: me.realName, nickname: cleaned.ok ? cleaned.value : me.nickname }} />
-            {me.isAdmin && <span className="tag">{t("you.admin")}</span>}
+            {me.admin && <span className="tag">{t("you.admin")}</span>}
           </section>
           <Nickname me={me} draft={draft} setDraft={setDraft} onChange={onChange} />
           <dl className="facts">
@@ -39,6 +39,11 @@ export function You({ me, onChange }: Props) {
             </dt>
             <dd>{me.email}</dd>
             <dd className="help">{t("you.emailHelp")}</dd>
+            <dt>{t("you.playerId")}</dt>
+            <dd>
+              <code>{me.id}</code>
+            </dd>
+            <dd className="help">{t("you.playerIdHelp")}</dd>
           </dl>
         </div>
         <div className="you-side">

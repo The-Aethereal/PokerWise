@@ -28,7 +28,8 @@ export function NewGame() {
   const link = (more: object) => `/new?${new URLSearchParams({ ...answers, ...more } as Record<string, string>)}`;
 
   if ("mode" in step) {
-    return READY_MODES.includes(step.mode) ? <Redirect to="/new/setup" replace /> : <NotYet mode={step.mode} answers={answers} />;
+    const start = READY_MODES[step.mode];
+    return start ? <Redirect to={start} replace /> : <NotYet mode={step.mode} answers={answers} />;
   }
   if (step.ask === "have") return <WhatDoYouHave link={link} />;
   return (
@@ -88,7 +89,7 @@ function NotYet({ mode, answers }: { mode: Mode; answers: Answers }) {
         <p>{t(`mode.${mode}.what`)}</p>
         {answers.have === "chips" && <p>{t("new.chipsCounted")}</p>}
         <h2>{t("new.notYet")}</h2>
-        <p>{t(answers.have === "cards" || answers.have === "both" ? "new.useOnePhone" : "new.findCards")}</p>
+        <p>{t(answers.have === "cards" ? "new.useOnePhone" : "new.findCards")}</p>
         <Link className="button" href="/new/setup">
           {t("new.playOnePhone")}
         </Link>

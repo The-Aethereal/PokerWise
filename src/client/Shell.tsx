@@ -2,6 +2,8 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { LedgerIcon, PlayIcon, YouIcon } from "./art/icons";
 import { translate, useText } from "./i18n";
+import { LedgerAlarm } from "./ledger/CheckPage";
+import { useWaiting } from "./ledger/store";
 
 const TABS = [
   { href: "/", text: "nav.play", Icon: PlayIcon },
@@ -10,6 +12,8 @@ const TABS = [
 ] as const;
 
 export const BRAND = "PokerWise"; // a name, so it is the same in every language
+
+const isIn = (path: string, tab: string) => path === tab || (tab !== "/" && path.startsWith(`${tab}/`));
 
 export function Wordmark() {
   return <span className="wordmark">{BRAND}</span>;
@@ -20,9 +24,11 @@ export function Shell({ children }: { children: ReactNode }) {
   const [path] = useLocation();
   const main = useRef<HTMLElement>(null);
   const firstPath = useRef(path);
+  const { approvals, objections } = useWaiting();
+  const waiting = approvals.length + objections.length > 0;
 
   useEffect(() => {
-    const tab = TABS.find((x) => x.href === path);
+    const tab = TABS.find((x) => isIn(path, x.href));
     document.title = tab ? `${translate(tab.text)} · ${BRAND}` : BRAND;
     if (path === firstPath.current) return;
     firstPath.current = "";
@@ -39,14 +45,16 @@ export function Shell({ children }: { children: ReactNode }) {
         <Wordmark />
         <nav aria-label={t("nav.label")}>
           {TABS.map(({ href, text, Icon }) => (
-            <Link key={href} href={href} aria-current={path === href ? "page" : undefined}>
+            <Link key={href} href={href} aria-current={isIn(path, href) ? "page" : undefined}>
               <Icon />
               {t(text)}
+              {href === "/" && waiting && <span className="nav-dot" role="img" aria-label={t("nav.waiting")} />}
             </Link>
           ))}
         </nav>
       </header>
       <main id="main" ref={main} tabIndex={-1}>
+        <LedgerAlarm />
         {children}
       </main>
     </div>

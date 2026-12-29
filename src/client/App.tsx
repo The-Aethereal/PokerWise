@@ -4,10 +4,17 @@ import type { Me } from "../shared/api";
 import { loadMe } from "./api";
 import { setLanguage, useText } from "./i18n";
 import { Game } from "./pages/Game";
+import { AdminPage } from "./ledger/AdminPage";
+import { CheckPage } from "./ledger/CheckPage";
+import { GamePage } from "./ledger/GamePage";
+import { HistoryPage } from "./ledger/HistoryPage";
+import { DebtPage, PlayerPage } from "./ledger/People";
+import { LedgerProvider } from "./ledger/store";
 import { Ledger } from "./pages/Ledger";
 import { NewGame } from "./pages/NewGame";
 import { Play } from "./pages/Play";
 import { Privacy } from "./pages/Privacy";
+import { Record } from "./pages/Record";
 import { Setup } from "./pages/Setup";
 import { Welcome } from "./pages/Welcome";
 import { You } from "./pages/You";
@@ -57,6 +64,16 @@ export function App() {
   }
   const { me } = state;
   if (!me) return <Welcome />;
+  return (
+    <LedgerProvider key={me.id} me={me}>
+      <SignedIn me={me} onChange={(next) => setState({ status: "ready", me: next })} />
+    </LedgerProvider>
+  );
+}
+
+function SignedIn({ me, onChange }: { me: Me; onChange: (me: Me | null) => void }) {
+  const t = useText();
+  const [path] = useLocation();
   const table = /^\/game\/([\w-]+)$/.exec(path)?.[1];
   if (table) return <Game key={table} id={table} me={me} />;
   return (
@@ -71,11 +88,32 @@ export function App() {
         <Route path="/new/setup">
           <Setup me={me} />
         </Route>
-        <Route path="/ledger">
-          <Ledger />
+        <Route path="/new/record">
+          <Record />
         </Route>
+        <Route path="/ledger">
+          <Ledger tab="/ledger" />
+        </Route>
+        <Route path="/ledger/debts">
+          <Ledger tab="/ledger/debts" />
+        </Route>
+        <Route path="/ledger/games">
+          <Ledger tab="/ledger/games" />
+        </Route>
+        <Route path="/ledger/check">
+          <CheckPage />
+        </Route>
+        <Route path="/ledger/history">
+          <HistoryPage />
+        </Route>
+        <Route path="/ledger/admin">
+          <AdminPage />
+        </Route>
+        <Route path="/ledger/game/:seq">{({ seq }) => <GamePage seq={Number(seq)} />}</Route>
+        <Route path="/ledger/player/:id">{({ id }) => <PlayerPage id={decodeURIComponent(id)} />}</Route>
+        <Route path="/ledger/debt/:from/:to">{({ from, to }) => <DebtPage from={decodeURIComponent(from)} to={decodeURIComponent(to)} />}</Route>
         <Route path="/you">
-          <You me={me} onChange={(next) => setState({ status: "ready", me: next })} />
+          <You me={me} onChange={onChange} />
         </Route>
         <Route>
           <h1>{t("error.notFoundTitle")}</h1>

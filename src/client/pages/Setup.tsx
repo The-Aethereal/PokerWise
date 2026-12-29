@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import type { Me } from "../../shared/api";
 import { MAX_PLAYERS } from "../../engine/engine";
+import { PLACE_MAX } from "../../shared/config";
 import type { Member } from "../../shared/games";
 import { ApiError, loadMembers, startGame } from "../api";
 import { CloseIcon, DownIcon, UpIcon } from "../art/icons";
@@ -22,6 +23,7 @@ export function Setup({ me }: { me: Me }) {
   const [small, setSmall] = useState("10");
   const [big, setBig] = useState("20");
   const [ante, setAnte] = useState("0");
+  const [place, setPlace] = useState("");
   const [problem, setProblem] = useState<TextKey | null>(null);
   const [starting, setStarting] = useState(false);
 
@@ -72,7 +74,7 @@ export function Setup({ me }: { me: Me }) {
     setProblem(null);
     setStarting(true);
     try {
-      const game = await startGame({ players: chosen, firstDealer: firstDealer!, buyIn: amounts[0], blinds: { smallBlind: amounts[1], bigBlind: amounts[2], ante: amounts[3] } });
+      const game = await startGame({ players: chosen, firstDealer: firstDealer!, buyIn: amounts[0], blinds: { smallBlind: amounts[1], bigBlind: amounts[2], ante: amounts[3] }, place });
       go(`/game/${game.id}`, { replace: true });
     } catch (error) {
       setProblem(problemText(error));
@@ -147,6 +149,10 @@ export function Setup({ me }: { me: Me }) {
               </select>
             </>
           )}
+          <div className="number-field">
+            <label htmlFor="place">{t("setup.place")}</label>
+            <input id="place" value={place} maxLength={PLACE_MAX} autoComplete="off" onChange={(e) => setPlace(e.target.value)} />
+          </div>
           <p className="help">{t("setup.rebuyRule")}</p>
           <button className="button wide" type="button" aria-disabled={starting} onClick={() => !starting && start()}>
             {t(starting ? "setup.starting" : "setup.start", { count: chosen.length })}

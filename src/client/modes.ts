@@ -9,7 +9,8 @@ export interface Answers {
   phones?: "one" | "own";
 }
 
-export const READY_MODES: Mode[] = ["one-phone"];
+/** Where the modes that can be played so far begin. */
+export const READY_MODES: Partial<Record<Mode, string>> = { "one-phone": "/new/setup", "ledger-only": "/new/record" };
 
 export function nextStep({ place, have, screen, phones }: Answers): { ask: Question } | { mode: Mode } {
   if (!place) return { ask: "place" };

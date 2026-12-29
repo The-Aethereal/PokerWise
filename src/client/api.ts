@@ -1,4 +1,5 @@
 import type { MeResponse } from "../shared/api";
+import type { LedgerAction, LedgerResponse } from "../shared/ledger-api";
 import type { Theme } from "../shared/config";
 import type { CommandBody, GameView, LogEntry, Member, NewGameBody } from "../shared/games";
 
@@ -27,6 +28,9 @@ async function call<T>(path: string, method = "GET", body?: unknown): Promise<T>
 export const loadMe = () => call<MeResponse>("/api/me");
 export const saveMe = (changes: { nickname?: string; theme?: Theme; language?: string }) => call<MeResponse>("/api/me", "PATCH", changes);
 export const signOut = () => call<void>("/auth/signout", "POST");
+
+export const loadLedger = () => call<LedgerResponse>("/api/ledger");
+export const sendLedger = (action: LedgerAction) => call<LedgerResponse>("/api/ledger", "POST", action);
 
 export const loadMembers = async () => (await call<{ members: Member[] }>("/api/members")).members;
 export const loadCurrentGame = async () => (await call<{ game: GameView | null }>("/api/games/current")).game;

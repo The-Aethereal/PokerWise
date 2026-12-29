@@ -1,5 +1,8 @@
+import { useEffect } from "react";
 import { Link } from "wouter";
 import type { GameView } from "../../shared/games";
+import { ShareImage } from "../ledger/ShareImage";
+import { useLedger } from "../ledger/store";
 import { Names } from "../art/Names";
 import { signed, chips, useText } from "../i18n";
 
@@ -35,14 +38,19 @@ export function Net({ game }: { game: GameView }) {
 
 export function Results({ game }: { game: GameView }) {
   const t = useText();
+  const { data, reload } = useLedger();
+  useEffect(() => void reload(), [reload]); // the result has only just been written
+  const semester = data?.book.semesters.find((s) => s.games.some((g) => g.result.game === game.id));
+  const recorded = semester?.games.find((g) => g.result.game === game.id);
   return (
     <>
       <h1>{t("results.title")}</h1>
       <p>{t("results.hands", { count: game.state.handNumber })}</p>
       <Net game={game} />
       <p className="help">{t("results.zero")}</p>
-      <Link className="button" href="/">
-        {t("results.done")}
+      {recorded && <ShareImage game={recorded} semester={semester!.name} hash={data!.entries[recorded.latest - 1]!.hash} />}
+      <Link className="button" href={recorded ? `/ledger/game/${recorded.seq}` : "/"}>
+        {t(recorded ? "results.ledger" : "results.done")}
       </Link>
     </>
   );

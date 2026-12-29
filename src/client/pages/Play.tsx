@@ -4,6 +4,9 @@ import type { Me } from "../../shared/api";
 import { loadCurrentGame } from "../api";
 import { Seat } from "../art/Seat";
 import { useText } from "../i18n";
+import { useLedger, useWaiting } from "../ledger/store";
+import { gameTitle } from "../ledger/titles";
+import { NoSemester } from "./Record";
 
 type Current = { id: string; hand: number } | "none" | "loading" | "failed";
 
@@ -19,9 +22,26 @@ export function Play({ me }: { me: Me }) {
   };
   useEffect(load, []);
   const running = typeof current === "object";
+  const { data } = useLedger();
+  const { approvals, objections } = useWaiting();
+  const closed = data !== null && !data.book.open && !running;
   return (
     <>
       <h1>{t("play.title", { name: me.nickname ?? me.realName })}</h1>
+      {approvals.length + objections.length > 0 && (
+        <ul className="todo">
+          {approvals.map(({ game, proposal }) => (
+            <li key={proposal.id}>
+              <Link href={`/ledger/game/${game.seq}`}>{t("play.todoApprove", { name: proposal.by.name })}</Link>
+            </li>
+          ))}
+          {objections.map((game) => (
+            <li key={game.seq}>
+              <Link href={`/ledger/game/${game.seq}`}>{t("play.todoObjection", { title: gameTitle(t, game.result) })}</Link>
+            </li>
+          ))}
+        </ul>
+      )}
       <section className="table-panel play-panel" aria-busy={current === "loading"}>
         {current === "failed" ? (
           <>
@@ -32,7 +52,13 @@ export function Play({ me }: { me: Me }) {
             </button>
           </>
         ) : (
-          current !== "loading" && (
+          current !== "loading" &&
+          (closed ? (
+            <>
+              <h2>{t("play.noSemester")}</h2>
+              <NoSemester />
+            </>
+          ) : (
             <>
               <h2>{t(running ? "play.running" : "play.heading")}</h2>
               <p>{running ? t("play.runningBody", { hand: current.hand }) : t("play.body")}</p>
@@ -40,7 +66,7 @@ export function Play({ me }: { me: Me }) {
                 {t(running ? "play.open" : "play.start")}
               </Link>
             </>
-          )
+          ))
         )}
         <Seat player={me} />
       </section>
