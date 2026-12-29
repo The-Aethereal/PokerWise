@@ -2,7 +2,23 @@
 
 A free website for a group of IIT Roorkee students who play No-Limit Texas Hold'em together. It runs the game, or whichever part they lack equipment for, and keeps a shared chip ledger for the semester.
 
-It is being built in phases. [PROGRESS.md](PROGRESS.md) says what works today, [BRIEF.md](BRIEF.md) is the full plan and [DECISIONS.md](DECISIONS.md) records the choices made along the way.
+| | | |
+|---|---|---|
+| ![An online table on a phone, with two hole cards and three shared cards](docs/table.png) | ![The practice hand, which explains each move](docs/practice.png) | ![Balances for the semester](docs/ledger.png) |
+
+![A laptop used as the table while phones hold the cards](docs/table-screen.png)
+
+The players in these pictures are invented.
+
+## What it does
+
+- **Five ways to play:** online, a laptop or TV as the table with cards on phones, real cards with one phone or with everyone's own phone, or just the ledger.
+- **Fair dealing you can check:** every phone helps to shuffle, and every browser checks each card it is shown.
+- **A ledger nobody can quietly change:** entries are chained together, only ever added, and checked in every browser. Corrections need a yes from everyone affected.
+- **For beginners:** a guided practice hand, hints, rules and a glossary.
+- **Eleven languages, five themes,** and voice chat for online tables.
+
+[PROGRESS.md](PROGRESS.md) says what works and what is still weak, [BRIEF.md](BRIEF.md) is the full plan and [DECISIONS.md](DECISIONS.md) records the choices made along the way.
 
 ## Run it locally
 
@@ -13,7 +29,7 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:8787/auth/test-login?player=1` to sign in as an invented player (1 to 6). That address exists only in local test builds.
+Open `http://localhost:8787/auth/test-login?player=1` to sign in as an invented player (1 to 99). That address exists only in local test builds.
 
 ## Test it
 
@@ -57,9 +73,23 @@ Everything here fits Cloudflare's free plan.
 
 After that, `npm run deploy` is all an update needs.
 
+### Optional: a relay for voice chat
+
+Voice goes straight from phone to phone. Some networks, often campus Wi-Fi, block that. A TURN relay gets around it. With the details from any TURN provider, run:
+
+```bash
+npx wrangler secret put TURN_URL
+npx wrangler secret put TURN_USERNAME
+npx wrangler secret put TURN_CREDENTIAL
+```
+
+Signed-in players' browsers receive these details, so use ones made for this purpose only. Without them, voice works wherever direct calls do.
+
 ## Add a language
 
-Copy `src/client/languages/en.json` to a file named after the language code, such as `hi.json`, and translate the values. Nothing else has to change.
+Copy `src/client/languages/en.json` to a file named after the language code, such as `hi.json`, and translate the values. Keep the `{blanks}` and the first half of every `[[term|shown words]]` as they are. Nothing else has to change, and `npm test` points out anything missing.
+
+All languages except English were translated by machine. Corrections from native speakers are very welcome, for Haryanvi most of all.
 
 ## Licence
 

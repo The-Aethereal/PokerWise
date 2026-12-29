@@ -108,3 +108,14 @@ Choices made where the brief was silent, newest phase last.
 - **Sounds are generated in the browser**, so there is nothing to download. Sounds and flying objects are switched per device, pictures and card backs per account.
 - **Hints also guard against folding when checking is free.** Turning hints off removes that question.
 - **"You" labels a player's own seat** on their own screen. Everyone else sees the real name.
+
+## Phase 8
+
+- **Voice goes directly between browsers** (WebRTC, everyone to everyone), so it costs nothing and nobody can record it on the way. The table only introduces the browsers to each other. It is offered at online tables and is off when everyone sits in one room.
+- **Public STUN servers from Cloudflare and Google** help browsers find each other. A TURN relay is optional and set with secrets.
+- **Translations were made by machine**, and the language menu says so. The table words (call, raise, fold, check, all-in) stay recognisable in every language, because that is what people say aloud.
+- **Haryanvi was adapted from the Hindi by rules**, as it has no fixed spelling. Browsers do not know it either, so its dates and numbers follow Hindi.
+- **Every language shows the digits 0 to 9**, as printed on cards and chips and used for typing amounts.
+- **Letters our fonts lack** come from the Noto Sans fonts, fetched from our own site only when a language needs them.
+- **Languages and less-used pages load on demand.** The first download stays under 150 KB compressed, and a test guards that. The table itself is fetched in advance, so opening one does not wait.
+- **`@cloudflare/vitest-plugin`** replaced its older name, which cleared all warnings from `npm audit`.

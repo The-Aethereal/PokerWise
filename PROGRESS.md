@@ -1,9 +1,9 @@
 # Progress
 
-**Phases 4 to 7 are finished.** Phase 8 is next. Suryansh asked on 29 December 2026 for all remaining phases to be built without stopping in between.
+**All eight phases are built.** What remains is trying it on real phones and having the translations read by native speakers.
 
 ## Works
-- Google sign-in for IITR accounts only, profile, five themes, English language file, privacy page
+- Google sign-in for IITR accounts only, profile, five themes, privacy page
 - Betting engine and the one-phone game with real cards, saved after every tap
 - Real cards with everyone on their own phone: join by link, code or QR, live updates, reconnecting, votes, nudges, host change, pause, spectators and chat
 - Online tables and table screens, where the app deals: sealed decks checked by every phone, showdowns, win chances
@@ -15,16 +15,17 @@
 - Tamper check in every browser, and comparison with the code on a shared image
 - Admin page: start and close semesters, choose the backup admin
 - Result image to share, download or copy
+- Ten more languages: Hindi, Gujarati, Marathi, Bengali, Punjabi, Haryanvi, French, Spanish, Swahili and Japanese
+- Voice chat at online tables
 
-## Unfinished
-- Translations and voice chat (phase 8)
-
-## Known problems
+## Still weak or unchecked
+- **Real phones:** never tried. Check that the screen stays awake, sounds, buzzing, sharing to WhatsApp, scanning codes and voice chat
+- **Translations** are by machine. Haryanvi was adapted from the Hindi by rules and needs the most work
+- **Voice chat** needs a direct connection between phones. Campus Wi-Fi may block it, and then only a TURN relay helps (README)
 - The whole ledger is loaded each time. Fine for years of normal use, but fetching only new entries would be kinder to the free limits
 - A finished table that could not be recorded is only retried when someone from it opens PokerWise, and until then it keeps the semester from closing
-- `npm audit` reports warnings in development tools, inside the Cloudflare test runner. That runner has been renamed to `@cloudflare/vitest-plugin`, so moving to it should clear them
-- For a minute or so after a deploy, some visitors can get a blank page until they reload
-- Not yet tried on real phones, including sharing the image to WhatsApp
+- For a minute or so after a deploy, some visitors can get a blank page or a page that asks to be reloaded
+- There is no button to delete an account. It is done by hand, and names in ledger entries stay
 
 ## Commands
 - Run: `npm run dev` (test player 1 is the admin)
