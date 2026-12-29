@@ -92,6 +92,12 @@ export function nextDealer(state: GameState): string | null {
   return clockwise(state, state.button).find(isReady)?.id ?? null;
 }
 
+/** Everyone in the next hand, in the order cards are dealt: from the left of the next dealer. */
+export function dealingOrder(state: GameState): string[] {
+  const dealer = nextDealer(state);
+  return dealer ? clockwise(state, dealer).filter(isReady).map((s) => s.id) : [];
+}
+
 function run(state: GameState, command: Command, events: GameEvent[]): void {
   require(state.phase !== "ended", "not_now");
   switch (command.type) {

@@ -50,3 +50,10 @@ it("defines colours only in the token file", () => {
     expect(readFileSync(file, "utf8").match(/#[0-9a-f]{3,8}\b(?!["'])|(?<=["' ])#[0-9a-f]{6}\b|rgba?\(|hsl\(/gi), file).toBeNull();
   }
 });
+
+it("keeps the server's validation library out of the browser", () => {
+  // It is large, and it tries to build code from text, which the security policy forbids.
+  for (const file of files("src/client").filter((f) => /\.tsx?$/.test(f))) {
+    expect(readFileSync(file, "utf8"), file).not.toMatch(/import (?!type)[^;]*shared\/(games|ledger-api)"/);
+  }
+});
