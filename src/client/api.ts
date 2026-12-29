@@ -35,6 +35,8 @@ export const sendLedger = (action: LedgerAction) => call<LedgerResponse>("/api/l
 export const loadMembers = async () => (await call<{ members: Member[] }>("/api/members")).members;
 export const findGame = async (code: string) => (await call<{ id: string }>(`/api/join/${encodeURIComponent(code)}`)).id;
 export const loadCurrentGame = async () => (await call<{ game: GameView | null }>("/api/games/current")).game;
+export const loadScreen = async (token: string) => (await call<{ game: GameView | null }>(`/api/screens/${token}`)).game;
+export const linkScreen = async (token: string) => (await call<{ id: string }>(`/api/screens/${encodeURIComponent(token)}`, "POST")).id;
 export const loadGame = async (id: string) => (await call<{ game: GameView }>(`/api/games/${id}`)).game;
 export const loadLog = async (id: string) => (await call<{ entries: LogEntry[] }>(`/api/games/${id}/log`)).entries;
 export const startGame = async (body: NewGameBody) => (await call<{ game: GameView }>("/api/games", "POST", body)).game;

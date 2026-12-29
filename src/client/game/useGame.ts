@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { WAIT } from "../../shared/config";
-import type { ChatMessage, CommandBody, GameView, LiveMessage, TableCommand, TableView } from "../../shared/games";
+import type { ChatMessage, CommandBody, GameView, LiveMessage, SealMessage, TableCommand, TableView } from "../../shared/games";
 import { ApiError, loadGame, sendCommand, takeOver } from "../api";
 import type { TextKey } from "../i18n";
 import { problemText } from "./problems";
@@ -21,6 +21,8 @@ export interface GameControl {
   clearNudge: () => void;
   /** Add this to the phone's clock to get the table's. */
   clockOffset: number;
+  /** Speaks over the live connection. Only for the shuffle. */
+  say: (message: SealMessage) => void;
 }
 
 export function useGame(id: string): { control: GameControl | null; missing: boolean; failed: boolean; reload: () => void } {
@@ -55,11 +57,15 @@ export function useGame(id: string): { control: GameControl | null; missing: boo
   }, [id, take]);
   useEffect(() => void reload(), [reload]);
 
-  const live = useLive(game !== null && game.state.phase !== "ended" ? id : null, (message) => {
+  const socket = useRef<WebSocket | null>(null);
+  const say = useCallback((message: SealMessage) => {
+    if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify(message));
+  }, []);
+  const live = useLive(game !== null && game.state.phase !== "ended" ? `/api/games/${id}/live` : null, (message) => {
     if (message.type === "game") take(message.game);
     else if (message.type === "nudge") setNudgedBy(message.by);
     else setChat((old) => [...old, ...message.messages.filter((m) => !old.some((o) => o.seq === m.seq))].slice(-50));
-  });
+  }, socket);
 
   async function run(work: () => Promise<GameView>, onLost: () => void): Promise<boolean> {
     if (working.current) return false;
@@ -96,18 +102,19 @@ export function useGame(id: string): { control: GameControl | null; missing: boo
     nudgedBy,
     clearNudge: () => setNudgedBy(null),
     clockOffset,
+    say,
   };
   return { control, missing, failed: failed && !game, reload };
 }
 
 /** Keeps one live connection open, and opens a new one whenever it breaks. The table then sends everything again. */
-function useLive(id: string | null, onMessage: (message: LiveMessage) => void): boolean {
+export function useLive(path: string | null, onMessage: (message: LiveMessage) => void, current?: { current: WebSocket | null }): boolean {
   const [open, setOpen] = useState(true); // assume the best for the first moment
   const receive = useRef(onMessage);
   receive.current = onMessage;
 
   useEffect(() => {
-    if (!id) return;
+    if (!path) return;
     let socket: WebSocket | null = null;
     let stopped = false;
     let tries = 0;
@@ -117,8 +124,9 @@ function useLive(id: string | null, onMessage: (message: LiveMessage) => void): 
     const connect = () => {
       clearTimeout(again);
       if (stopped || (socket && socket.readyState <= WebSocket.OPEN)) return;
-      const mine = new WebSocket(`${location.origin.replace(/^http/, "ws")}/api/games/${id}/live`);
+      const mine = new WebSocket(`${location.origin.replace(/^http/, "ws")}${path}`);
       socket = mine;
+      if (current) current.current = mine;
       heard = Date.now();
       mine.onmessage = ({ data }) => {
         heard = Date.now();
@@ -161,7 +169,7 @@ function useLive(id: string | null, onMessage: (message: LiveMessage) => void): 
       window.removeEventListener("online", wake);
       socket?.close();
     };
-  }, [id]);
+  }, [path]);
   return open;
 }
 

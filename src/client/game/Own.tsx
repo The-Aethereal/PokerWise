@@ -1,25 +1,30 @@
 import { useEffect, useState } from "react";
 import { contenders, MAX_PLAYERS, nextDealer, readyPlayers } from "../../engine/engine";
 import { WAIT } from "../../shared/config";
+import { dealsCards } from "../../shared/config";
 import { DownIcon, UpIcon } from "../art/icons";
 import { Names } from "../art/Names";
 import { useText } from "../i18n";
 import { Sheet } from "../Sheet";
 import { WonList } from "./Between";
 import { Betting, DEAL, streetIsNew } from "./Betting";
+import { handName, MyCards } from "./Dealt";
+import type { FairPlay } from "./fairPlay";
 import { Invite } from "./Invite";
 import { openPot, PickWinner, ShowdownLine } from "./Showdown";
 import { useTableClock, type GameControl } from "./useGame";
 
 /** The bottom panel when everyone plays from their own phone. */
-export function OwnPanel({ control, me, onRebuy }: { control: GameControl; me: string; onRebuy: () => void }) {
+export function OwnPanel({ control, me, play, onRebuy }: { control: GameControl; me: string; play: FairPlay; onRebuy: () => void }) {
   const t = useText();
   const { game } = control;
   const { state, names, paused } = game;
   const seat = state.seats.find((s) => s.id === me && !s.left);
   const host = game.operatorId === me;
+  const dealt = dealsCards(game.mode);
   return (
     <>
+      {game.mode === "online" && play.mine && game.cards && seat && <MyCards game={game} mine={play.mine} folded={seat.folded} />}
       {game.vote && <VoteBox control={control} me={me} />}
       {seat?.away && (
         <Notice text={t("away.you")}>
@@ -36,21 +41,29 @@ export function OwnPanel({ control, me, onRebuy }: { control: GameControl; me: s
             </button>
           )}
         </Notice>
+      ) : game.seal ? (
+        <p className="instruction" role="status">
+          {t("seal.shuffling")}
+        </p>
       ) : state.phase === "betting" ? (
         state.hand!.toAct === me ? (
           <Betting control={control} own />
         ) : (
           <>
-            <p className="instruction">{streetIsNew(state) ? t(DEAL[state.hand!.street]) : t(`street.${state.hand!.street}`)}</p>
+            <p className="instruction">{streetIsNew(state) && !dealt ? t(DEAL[state.hand!.street]) : t(`street.${state.hand!.street}`)}</p>
             <WaitingFor control={control} me={me} players={[state.hand!.toAct!]} />
           </>
         )
+      ) : state.phase === "showdown" && dealt ? (
+        <p className="instruction" role="status">
+          {t("dealt.runOut")}
+        </p>
       ) : state.phase === "showdown" ? (
         <OwnShowdown key={game.turn} control={control} me={me} />
       ) : state.handNumber === 0 ? (
         <Lobby control={control} me={me} />
       ) : (
-        <OwnBetween control={control} me={me} onRebuy={onRebuy} />
+        <OwnBetween control={control} me={me} play={play} onRebuy={onRebuy} />
       )}
       {!seat && <Watcher control={control} me={me} />}
     </>
@@ -181,19 +194,29 @@ function OwnShowdown({ control, me }: { control: GameControl; me: string }) {
   );
 }
 
-function OwnBetween({ control, me, onRebuy }: { control: GameControl; me: string; onRebuy: () => void }) {
+function OwnBetween({ control, me, play, onRebuy }: { control: GameControl; me: string; play: FairPlay; onRebuy: () => void }) {
   const t = useText();
   const { game } = control;
   const { state, names, operatorId } = game;
   const seat = state.seats.find((s) => s.id === me && !s.left);
   const canDeal = readyPlayers(state).length >= 2;
   const dealer = nextDealer(state);
-  const mayStart = seat && (operatorId === me || dealer === me);
+  const dealt = dealsCards(game.mode);
+  const mayStart = seat && (dealt || operatorId === me || dealer === me);
+  const mayShow = dealt && seat && play.mine && !game.cards?.shown[me];
   return (
     <>
       <WonList game={game} />
       {seat?.stack === 0 && <p>{t("own.broke")}</p>}
-      <p className="instruction">{!canDeal ? t("between.needTwo") : dealer === me ? t("own.youDeal") : t("between.dealer", { name: names[dealer!]!.realName })}</p>
+      {mayShow && (
+        <div className="show-muck">
+          <span>{t("show.ask", { hand: handName(t, play.mine!.map((c) => c.card), game.cards!.board.map((c) => c.card)) })}</span>
+          <button className="button quiet" type="button" onClick={() => control.send({ type: "show", cards: play.mine! })}>
+            {t("show.show")}
+          </button>
+        </div>
+      )}
+      <p className="instruction">{!canDeal ? t("between.needTwo") : dealt ? t("between.next", { name: names[dealer!]!.realName }) : dealer === me ? t("own.youDeal") : t("between.dealer", { name: names[dealer!]!.realName })}</p>
       {mayStart ? (
         <button className="button wide" type="button" aria-disabled={!canDeal} onClick={() => canDeal && control.send({ type: "deal" })}>
           {t("between.deal", { number: state.handNumber + 1 })}
@@ -234,8 +257,9 @@ function Lobby({ control, me }: { control: GameControl; me: string }) {
   return (
     <>
       {game.code && state.seats.length < MAX_PLAYERS && <Invite code={game.code} />}
+      {game.mode === "table-screen" && <p>{t("lobby.screen", { address: `${location.host}/screen` })}</p>}
       <h2>{t("lobby.here", { count: ids.length })}</h2>
-      <p className="help">{t(host ? "setup.orderHelp" : "lobby.order", { name: names[operatorId]!.realName })}</p>
+      <p className="help">{t(host ? (game.mode === "online" ? "lobby.anyOrder" : "setup.orderHelp") : "lobby.order", { name: names[operatorId]!.realName })}</p>
       <ol className="order">
         {ids.map((id, i) => (
           <li key={id}>

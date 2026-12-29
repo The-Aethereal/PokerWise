@@ -9,8 +9,8 @@ export interface Answers {
   phones?: "one" | "own";
 }
 
-/** Where the modes that can be played so far begin. */
-export const READY_MODES: Partial<Record<Mode, string>> = { "one-phone": "/new/setup", "own-phones": "/new/table", "ledger-only": "/new/record" };
+/** Where each mode begins. */
+export const READY_MODES: Record<Mode, string> = { "one-phone": "/new/setup", "own-phones": "/new/table?mode=real-cards-own-phones", online: "/new/table?mode=online", "table-screen": "/new/table?mode=table-screen", "ledger-only": "/new/record" };
 
 export function nextStep({ place, have, screen, phones }: Answers): { ask: Question } | { mode: Mode } {
   if (!place) return { ask: "place" };

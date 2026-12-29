@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, Redirect, useLocation, useSearch } from "wouter";
 import { Scene } from "../art/Scenes";
 import { useText, type TextKey } from "../i18n";
-import { nextStep, READY_MODES, readAnswers, type Answers, type Mode } from "../modes";
+import { nextStep, READY_MODES, readAnswers, type Answers } from "../modes";
 
 type SceneName = Parameters<typeof Scene>[0]["name"];
 
@@ -29,7 +29,17 @@ export function NewGame() {
 
   if ("mode" in step) {
     const start = READY_MODES[step.mode];
-    return start ? <Redirect to={start} replace /> : <NotYet mode={step.mode} answers={answers} />;
+    if (answers.have !== "chips") return <Redirect to={start} replace />;
+    return (
+      <>
+        <h1>{t(`mode.${step.mode}`)}</h1>
+        <Scene name="chips" />
+        <p>{t("new.chipsCounted")}</p>
+        <Link className="button" href={start}>
+          {t("new.continue")}
+        </Link>
+      </>
+    );
   }
   if (step.ask === "have") return <WhatDoYouHave link={link} />;
   return (
@@ -73,30 +83,6 @@ function WhatDoYouHave({ link }: { link: (more: Answers) => string }) {
       <button className="button" type="button" onClick={() => go(link({ have }))}>
         {t(have === "neither" ? "new.neither" : "new.continue")}
       </button>
-    </>
-  );
-}
-
-const MODE_SCENES: Record<Mode, SceneName> = { online: "apart", "table-screen": "laptop", "one-phone": "onePhone", "own-phones": "ownPhones", "ledger-only": "chips" };
-
-function NotYet({ mode, answers }: { mode: Mode; answers: Answers }) {
-  const t = useText();
-  return (
-    <>
-      <h1>{t(`mode.${mode}`)}</h1>
-      <section className="table-panel">
-        <Scene name={MODE_SCENES[mode]} />
-        <p>{t(`mode.${mode}.what`)}</p>
-        {answers.have === "chips" && <p>{t("new.chipsCounted")}</p>}
-        <h2>{t("new.notYet")}</h2>
-        <p>{t(answers.have === "cards" ? "new.useOnePhone" : "new.findCards")}</p>
-        <Link className="button" href="/new/setup">
-          {t("new.playOnePhone")}
-        </Link>
-      </section>
-      <Link className="text-link" href="/new">
-        {t("new.again")}
-      </Link>
     </>
   );
 }

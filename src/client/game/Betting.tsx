@@ -33,7 +33,7 @@ export function Betting({ control, own }: { control: GameControl; own?: boolean 
 
   return (
     <>
-      {!raising && <p className="instruction">{streetIsNew(state) ? t(DEAL[state.hand!.street]) : t(`street.${state.hand!.street}`)}</p>}
+      {!raising && <p className="instruction">{streetIsNew(state) && !control.game.cards ? t(DEAL[state.hand!.street]) : t(`street.${state.hand!.street}`)}</p>}
       <div className="turn-line" role="status">
         {own ? (
           <strong className="your-turn">{t("own.yourTurn")}</strong>

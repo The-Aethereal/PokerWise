@@ -72,6 +72,9 @@ export function Play({ me }: { me: Me }) {
         <Seat player={me} />
       </section>
       {!running && <JoinForm />}
+      <Link className="text-link" href="/screen">
+        {t("screen.use")}
+      </Link>
       <Link className="text-link" href="/you">
         {t("play.action")}
       </Link>

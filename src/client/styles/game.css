@@ -135,7 +135,6 @@ section.setup-column { gap: 12px; }
   .choice-text { font-size: 1.5rem; margin-top: 12px; }
   .setup { grid-template-columns: 1fr 1fr; gap: 56px; }
   .play-panel { min-height: 420px; }
-  .game, .game:has(.raise) { max-width: 1320px; grid-template: auto 1fr / 1fr 400px; column-gap: 28px; padding: 16px 28px 28px; }
   .game-bar { grid-column: 1 / -1; padding: 0 0 12px; }
   .table { margin: 20px 0; }
   .table-top { inset: 34px 62px; border-width: 18px; border-radius: 260px; }
@@ -197,4 +196,85 @@ section.setup-column { gap: 12px; }
 .game.lobby .panel select { width: 100%; }
 @media (min-width: 860px) {
   .game.lobby { display: block; max-width: 640px; }
+}
+
+/* Cards the app deals */
+.face { display: block; width: 100%; height: auto; filter: drop-shadow(0 1px 2px var(--shadow)); }
+.face-rank { font: 700 34px var(--body); letter-spacing: -0.05em; }
+.card-back { fill: var(--card-back); }
+.card-back-line { stroke: var(--card-face); stroke-opacity: 0.35; stroke-width: 2; }
+.board .face { width: 25px; }
+.plate-cards, .plate-backs { position: absolute; z-index: 1; display: flex; gap: 2px; left: 50%; top: calc(100% - 7px); translate: -50% 0; }
+.plate.low .plate-cards, .plate.low .plate-backs { top: auto; bottom: calc(100% - 7px); }
+.plate-cards .face { width: 25px; }
+.plate-backs { left: auto; right: 8px; top: 7px; translate: 0 0; gap: 0; }
+.plate.low .plate-backs { bottom: auto; top: 7px; }
+.plate-backs .face { width: 13px; }
+.plate-backs .face + .face { margin-left: -5px; }
+.plate:has(.plate-backs) .plate-name { padding-right: 24px; }
+.plate-chance { position: absolute; right: 7px; bottom: 5px; font-size: 0.8125rem; font-weight: 700; color: var(--accent); }
+.plate:has(.plate-chance) .plate-note { display: none; }
+.my-cards { display: grid; grid-template-columns: 92px 1fr; gap: 4px 18px; align-items: end; }
+.my-hole { display: flex; gap: 4px; }
+.my-board { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; max-width: 260px; }
+.my-board .slot { width: 100%; height: auto; aspect-ratio: 5 / 7; box-shadow: inset 0 0 0 1.5px var(--line); }
+.my-hand { grid-column: 1 / -1; font-weight: 600; }
+.my-cards.folded .my-hole, .peek-cards.folded { opacity: 0.45; }
+.show-muck { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.show-muck .button { flex: none; }
+.fair-mark { min-height: 44px; padding: 0 10px; border: 0; border-radius: 999px; background: none; color: var(--accent); font-size: 0.9375rem; font-weight: 650; white-space: nowrap; cursor: pointer; }
+.fair-mark:hover { background: var(--raised); }
+.fair-mark.bad { background: var(--problem); color: var(--bg); }
+.fair-steps { display: grid; gap: 8px; padding-inline-start: 22px; }
+.fair-data { max-height: 260px; overflow: auto; padding: 12px; border-radius: 12px; background: var(--bg); font: 400 0.75rem/1.4 ui-monospace, "Roboto Mono", Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.peek { display: grid; align-content: center; justify-items: center; gap: 16px; padding: 12px 16px; touch-action: manipulation; }
+.peek-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; text-align: center; }
+.peek-facts dt { color: var(--muted); }
+.peek-facts dd { margin: 0; font-size: 2rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.peek-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: min(100%, 290px); padding: 18px; border: 10px solid var(--rail); border-radius: 36px; background: radial-gradient(120% 120% at 50% 0%, var(--felt-light), var(--felt) 45%, var(--felt-dark)); cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
+.peek-cards.empty { aspect-ratio: 290 / 230; cursor: default; }
+.game.peeking { grid-template-rows: auto minmax(330px, 1fr) auto; min-height: 640px; }
+.game:has(.my-cards) { grid-template-rows: auto minmax(336px, 1fr) auto; }
+.game:has(.my-cards):has(.raise) { grid-template-rows: auto minmax(300px, 1fr) auto; }
+
+/* A laptop or TV as the table, readable from three metres */
+.screen-link { min-height: 100dvh; display: grid; align-content: center; justify-items: center; gap: 20px; padding: 24px; text-align: center; }
+.screen-link ol { text-align: start; font-size: 1.1875rem; display: grid; gap: 6px; }
+.screen-link .text-link { justify-self: center; }
+.screen-qr { width: min(70vw, 42vh); }
+.screen { height: 100dvh; display: grid; grid-template-rows: 1fr auto; justify-items: center; padding: 2vh 2vw; overflow: hidden; }
+.screen .table { width: 100%; margin: 0; }
+.screen .table-top { inset: 5vh 8vw; border-width: 1.6vw; border-radius: 40vh; }
+.screen .plate { --w: 19vw; --h: 11vh; padding: 0 1.4vw; border-radius: 2.4vh; }
+.screen .plate-name { font-size: min(2vw, 3.4vh); }
+.screen .plate-stack { font-size: min(2.4vw, 4.2vh); }
+.screen .plate-note { font-size: min(1.5vw, 2.6vh); }
+.screen .plate-bet { font-size: min(2vw, 3.4vh); line-height: 1.5; padding: 0 1vw; }
+.screen .plate-dealer { width: 4.4vh; height: 4.4vh; font-size: 2.6vh; }
+.screen .plate-chance { font-size: min(2vw, 3.4vh); right: 1.2vw; bottom: 1vh; }
+.screen .plate-cards .face { width: 6.5vh; }
+.screen .plate-backs .face { width: 2.8vh; }
+.screen .plate:has(.plate-backs) .plate-name { padding-right: 3vw; }
+.screen .middle-label { font-size: min(2vw, 3.4vh); }
+.screen .middle-pot { font-size: min(5.5vw, 9vh); }
+.screen .board { gap: 0.8vw; }
+.screen .board .face, .screen .slot { width: min(6.5vw, 13vh); height: auto; }
+.screen .slot { aspect-ratio: 5 / 7; border-radius: 1vh; }
+.screen .pot-list { font-size: min(1.8vw, 3vh); }
+.screen-line { min-height: 11vh; display: grid; place-content: center; text-align: center; font-size: min(2.8vw, 5vh); }
+.screen-line .won { font-size: inherit; }
+.invite.big { grid-template-columns: 24vh auto; text-align: start; }
+.invite.big strong { font-size: 8vh; }
+.invite.big .help { font-size: 3vh; }
+@media (min-width: 860px) {
+  .board .face { width: 58px; }
+  .screen .board .face { width: min(6.5vw, 13vh); }
+  .plate-cards .face { width: 40px; }
+  .plate-backs .face { width: 20px; }
+  .plate:has(.plate-backs) .plate-name { padding-right: 34px; }
+  .plate-chance { font-size: 1.0625rem; right: 12px; bottom: 9px; }
+  .my-cards { grid-template-columns: 116px 1fr; }
+}
+@media (min-width: 860px) {
+  .game, .game:has(.raise), .game:has(.my-cards), .game:has(.my-cards):has(.raise) { max-width: 1320px; grid-template: auto 1fr / 1fr 400px; column-gap: 28px; padding: 16px 28px 28px; }
 }

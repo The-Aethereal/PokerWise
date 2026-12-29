@@ -2,7 +2,9 @@ import type { CSSProperties } from "react";
 import { potTotal, readyPlayers } from "../../engine/engine";
 import type { GameState, Seat, Street } from "../../engine/types";
 import type { GameView } from "../../shared/games";
+import { Back, Face } from "../art/Cards";
 import { chips, useText, type TextKey } from "../i18n";
+import { useChances } from "./Dealt";
 
 /** Seat places as [left %, top %], clockwise from the bottom of the table. */
 const LEFT = { 1: [50], 2: [72, 28], 3: [76, 50, 24] } as const;
@@ -24,6 +26,7 @@ export function Felt({ game, me }: { game: GameView; me?: string }) {
   const { state, names } = game;
   const hand = state.hand;
   const spots = places(state.seats.length);
+  const chances = useChances(game);
   const first = Math.max(0, state.seats.findIndex((s) => s.id === me));
   const live = state.phase === "betting" || state.phase === "showdown";
   const dealt = live ? BOARD[hand!.street] : 0;
@@ -34,11 +37,20 @@ export function Felt({ game, me }: { game: GameView; me?: string }) {
         <div className="middle">
           <span className="middle-label">{t("game.pot")}</span>
           <span className="middle-pot">{chips(potTotal(state))}</span>
-          <span className="board" role="img" aria-label={t("game.board", { count: dealt })}>
-            {[0, 1, 2, 3, 4].map((i) => (
-              <span key={i} className={i < dealt ? "slot dealt" : "slot"} />
-            ))}
-          </span>
+          {game.cards ? (
+            <span className="board">
+              {[0, 1, 2, 3, 4].map((i) => {
+                const seen = game.cards!.board[i];
+                return seen ? <Face key={i} card={seen.card} /> : <span key={i} className="slot" />;
+              })}
+            </span>
+          ) : (
+            <span className="board" role="img" aria-label={t("game.board", { count: dealt })}>
+              {[0, 1, 2, 3, 4].map((i) => (
+                <span key={i} className={i < dealt ? "slot dealt" : "slot"} />
+              ))}
+            </span>
+          )}
           {pots.length > 1 && (
             <ul className="pot-list">
               {pots.map((pot, i) => (
@@ -53,7 +65,7 @@ export function Felt({ game, me }: { game: GameView; me?: string }) {
       <ol className="seats">
         {state.seats.map((seat, i) => {
           const [x, y] = spots[(i - first + spots.length) % spots.length]!;
-          return <SeatPlate key={seat.id} seat={seat} state={state} name={names[seat.id]!.realName} style={{ "--x": x, "--y": y } as CSSProperties} low={y > 60} gone={game.gone[seat.id] !== undefined} />;
+          return <SeatPlate key={seat.id} seat={seat} state={state} name={names[seat.id]!.realName} style={{ "--x": x, "--y": y } as CSSProperties} low={y > 60} gone={game.gone[seat.id] !== undefined} dealt={game.cards !== null} shown={game.cards?.shown[seat.id]?.map((c) => c.card)} chance={chances[seat.id]} />;
         })}
       </ol>
     </section>
@@ -64,7 +76,20 @@ export function potName(t: ReturnType<typeof useText>, i: number): string {
   return i === 0 ? t("pot.main") : t("pot.side", { number: i });
 }
 
-function SeatPlate({ seat, state, name, style, low, gone }: { seat: Seat; state: GameState; name: string; style: CSSProperties; low: boolean; gone: boolean }) {
+interface PlateProps {
+  seat: Seat;
+  state: GameState;
+  name: string;
+  style: CSSProperties;
+  low: boolean;
+  gone: boolean;
+  /** The app knows the cards. */
+  dealt: boolean;
+  shown: string[] | undefined;
+  chance: number | undefined;
+}
+
+function SeatPlate({ seat, state, name, style, low, gone, dealt, shown, chance }: PlateProps) {
   const t = useText();
   const live = state.phase === "betting" || state.phase === "showdown";
   const turn = state.hand?.toAct === seat.id;
@@ -86,7 +111,22 @@ function SeatPlate({ seat, state, name, style, low, gone }: { seat: Seat; state:
         {chips(seat.stack)}
         {note && <span className="plate-note"> {t(note)}</span>}
       </span>
-      {seat.bet > 0 && (
+      {shown ? (
+        <span className="plate-cards">
+          {shown.map((c) => (
+            <Face key={c} card={c} />
+          ))}
+        </span>
+      ) : (
+        dealt && live && seat.dealtIn && !seat.folded && (
+          <span className="plate-backs" role="img" aria-label={t("seat.hasCards")}>
+            <Back />
+            <Back />
+          </span>
+        )
+      )}
+      {chance !== undefined && <span className="plate-chance">{t("seat.chance", { percent: Math.round(chance * 100) })}</span>}
+      {seat.bet > 0 && !shown && (
         <span className="plate-bet">
           <span className="visually-hidden">{t("seat.bet")} </span>
           {chips(seat.bet)}

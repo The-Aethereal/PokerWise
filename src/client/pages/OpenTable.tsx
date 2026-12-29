@@ -1,15 +1,22 @@
 import { useState } from "react";
-import { useLocation } from "wouter";
+import { useLocation, useSearch } from "wouter";
 import type { Me } from "../../shared/api";
 import { startGame } from "../api";
 import { ChipFields, FIRST_CHIPS, readChips } from "../game/ChipSettings";
 import { problemText } from "../game/problems";
 import { useText, type TextKey } from "../i18n";
 
+const MODES = [
+  { mode: "real-cards-own-phones", title: "mode.own-phones", intro: "open.intro" },
+  { mode: "online", title: "mode.online", intro: "open.online" },
+  { mode: "table-screen", title: "mode.table-screen", intro: "open.screen" },
+] as const;
+
 /** Opens a table that the others join from their own phones. */
 export function OpenTable({ me }: { me: Me }) {
   const t = useText();
   const [, go] = useLocation();
+  const mode = MODES.find((m) => m.mode === new URLSearchParams(useSearch()).get("mode")) ?? MODES[0];
   const [draft, setDraft] = useState(FIRST_CHIPS);
   const [problem, setProblem] = useState<TextKey | null>(null);
   const [busy, setBusy] = useState(false);
@@ -21,7 +28,7 @@ export function OpenTable({ me }: { me: Me }) {
     setBusy(true);
     setProblem(null);
     try {
-      const game = await startGame({ mode: "real-cards-own-phones", players: [me.id], firstDealer: me.id, place: draft.place, ...chips });
+      const game = await startGame({ mode: mode.mode, players: [me.id], firstDealer: me.id, place: draft.place, ...chips });
       go(`/game/${game.id}`, { replace: true });
     } catch (error) {
       setProblem(problemText(error));
@@ -31,8 +38,8 @@ export function OpenTable({ me }: { me: Me }) {
 
   return (
     <>
-      <h1>{t("mode.own-phones")}</h1>
-      <p className="lead">{t("open.intro")}</p>
+      <h1>{t(mode.title)}</h1>
+      <p className="lead">{t(mode.intro)}</p>
       <section className="setup-column open-table" aria-label={t("setup.chips")}>
         <ChipFields draft={draft} onChange={setDraft} />
         <button className="button wide" type="button" aria-disabled={busy} onClick={open}>

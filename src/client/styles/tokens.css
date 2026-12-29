@@ -24,6 +24,7 @@
   --card-face: #fcfaf4;
   --card-red: #b81d2c;
   --card-black: #1c1b22;
+  --card-back: var(--card-red);
   --google-face: #ffffff;
   --google-text: #1f1f1f;
 }

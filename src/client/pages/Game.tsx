@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import type { Me } from "../../shared/api";
+import { dealsCards } from "../../shared/config";
 import { BackIcon, ChatIcon, MenuIcon, UndoIcon } from "../art/icons";
 import { Between } from "../game/Between";
 import { Betting } from "../game/Betting";
 import { ChatSheet, ChatToast } from "../game/Chat";
+import { FairMark, FairSheet, PeekCards } from "../game/Dealt";
+import { useFairPlay, type FairPlay } from "../game/fairPlay";
 import { Felt } from "../game/Felt";
 import { OwnPanel, useNudge } from "../game/Own";
 import { InviteSheet, OwnPlayersSheet } from "../game/OwnSheets";
@@ -17,7 +20,7 @@ import { Sheet } from "../Sheet";
 import { BRAND, Shell } from "../Shell";
 
 type Item = "invite" | "players" | "blinds" | "pause" | "log" | "chat" | "end";
-type Open = "menu" | Item | { rebuy: string } | null;
+type Open = "menu" | "fair" | Item | { rebuy: string } | null;
 const ONE_PHONE_MENU: Item[] = ["players", "blinds", "log", "end"];
 const OWN_MENU: Item[] = ["invite", "players", "chat", "log"];
 const HOST_MENU: Item[] = ["invite", "players", "chat", "blinds", "pause", "log", "end"];
@@ -26,7 +29,8 @@ export function Game({ id, me }: { id: string; me: Me }) {
   const t = useText();
   const { control, missing, failed, reload } = useGame(id);
   const running = control !== null && control.game.state.phase !== "ended";
-  const own = control?.game.mode === "real-cards-own-phones";
+  const own = control !== null && control.game.mode !== "real-cards-one-phone";
+  const play = useFairPlay(control, me.id);
   useScreenAwake(running && (own || control.game.operatorId === me.id));
   useNudge(control);
   useEffect(() => {
@@ -58,10 +62,10 @@ export function Game({ id, me }: { id: string; me: Me }) {
       </Shell>
     );
   }
-  return <Table control={control} me={me.id} own={own} />;
+  return <Table control={control} me={me.id} own={own} play={play} />;
 }
 
-function Table({ control, me, own }: { control: GameControl; me: string; own: boolean }) {
+function Table({ control, me, own, play }: { control: GameControl; me: string; own: boolean; play: FairPlay }) {
   const t = useText();
   const [open, setOpen] = useState<Open>(null);
   const { game, busy, problem, retry, chat } = control;
@@ -70,6 +74,10 @@ function Table({ control, me, own }: { control: GameControl; me: string; own: bo
   const [read, setRead] = useState(0);
   const lastChat = chat.at(-1);
   const unread = lastChat !== undefined && lastChat.seq > read && lastChat.by !== me;
+  const seated = state.seats.some((s) => s.id === me && !s.left);
+  const lobby = own && state.handNumber === 0 && !game.seal;
+  /** With a table screen, a player's phone shows just their own cards. */
+  const peeking = game.mode === "table-screen" && seated && !lobby;
   const close = () => {
     if (open === "chat") setRead(lastChat?.seq ?? 0);
     setOpen(null);
@@ -79,13 +87,14 @@ function Table({ control, me, own }: { control: GameControl; me: string; own: bo
     else setOpen(item);
   };
   return (
-    <div className={own && state.handNumber === 0 ? "game lobby" : "game"}>
+    <div className={lobby ? "game lobby" : peeking ? "game peeking" : "game"}>
       <header className="game-bar">
         <Link className="icon-button" href="/" aria-label={t("game.leaveScreen")}>
           <BackIcon />
         </Link>
         <h1>{state.handNumber === 0 ? t("game.firstHand") : t("game.hand", { number: state.handNumber })}</h1>
-        {mine && (
+        {game.cards && <FairMark play={play} onOpen={() => setOpen("fair")} />}
+        {mine && !dealsCards(game.mode) && (
           <button className="bar-button" type="button" aria-disabled={game.undoSteps === 0} onClick={() => game.undoSteps > 0 && control.send({ type: "undo" })}>
             <UndoIcon />
             {t("game.undo")}
@@ -101,7 +110,7 @@ function Table({ control, me, own }: { control: GameControl; me: string; own: bo
           <MenuIcon />
         </button>
       </header>
-      <Felt game={game} {...(own ? { me } : {})} />
+      {peeking ? <PeekCards game={game} mine={play.mine} me={me} /> : <Felt game={game} {...(own ? { me } : {})} />}
       {own && !control.live ? (
         <p className="toast" role="status">
           {t("game.reconnecting")}
@@ -126,7 +135,7 @@ function Table({ control, me, own }: { control: GameControl; me: string; own: bo
           </p>
         )}
         {own ? (
-          <OwnPanel control={control} me={me} onRebuy={() => setOpen({ rebuy: me })} />
+          <OwnPanel control={control} me={me} play={play} onRebuy={() => setOpen({ rebuy: me })} />
         ) : !mine ? (
           <Watching control={control} me={me} />
         ) : state.phase === "betting" ? (
@@ -147,6 +156,7 @@ function Table({ control, me, own }: { control: GameControl; me: string; own: bo
           ))}
         </Sheet>
       )}
+      {open === "fair" && <FairSheet game={game} play={play} me={me} onClose={close} />}
       {open === "invite" && game.code && <InviteSheet code={game.code} onClose={close} />}
       {open === "chat" && <ChatSheet control={control} me={me} onClose={close} />}
       {open === "players" && own && <OwnPlayersSheet control={control} me={me} onClose={close} onRebuy={() => setOpen({ rebuy: me })} />}

@@ -1,6 +1,6 @@
 export type Suit = "spades" | "hearts" | "diamonds" | "clubs";
 
-const SHAPES: Record<Suit, string> = {
+export const SHAPES: Record<Suit, string> = {
   spades: "M12 2C7 7 2 10.5 2 15a5 5 0 0 0 8.5 3.5L9 22h6l-1.5-3.5A5 5 0 0 0 22 15c0-4.5-5-8-10-13z",
   hearts: "M12 21.5C5 16 2 12.2 2 8.200A5.2 5.2 0 0 1 12 6a5.2 5.2 0 0 1 10 2.200c0 4-3 7.8-10 13.300z",
   diamonds: "M12 1.5 20 12l-8 10.500L4 12z",

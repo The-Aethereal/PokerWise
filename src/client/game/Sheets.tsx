@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { LogEntry, LogEvent, Member } from "../../shared/games";
 import { MAX_PLAYERS } from "../../engine/engine";
 import { loadLog, loadMembers } from "../api";
+import { cardName } from "../art/Cards";
 import { Names } from "../art/Names";
 import { currentLanguage, useText, type TextKey } from "../i18n";
 import { NumberField } from "../NumberField";
@@ -185,7 +186,7 @@ export function EndSheet({ control, onClose }: Props) {
   );
 }
 
-const NOTABLE = new Set<LogEvent["type"]>(["undo", "takeover", "host", "pause", "resume", "vote", "voteStarted", "voteCancelled", "disagreed"]);
+const NOTABLE = new Set<LogEvent["type"]>(["undo", "takeover", "host", "pause", "resume", "vote", "voteStarted", "voteCancelled", "disagreed", "redeal", "noDeal"]);
 
 export function LogSheet({ control, onClose }: Props) {
   const t = useText();
@@ -240,9 +241,14 @@ function describe(t: ReturnType<typeof useText>, event: LogEvent, name: (id: str
     case "end":
     case "order":
     case "disagreed":
+    case "noDeal":
     case "pause":
     case "resume":
       return t(`log.${event.type}`);
+    case "board":
+      return t("log.board", { cards: event.cards.map((c) => cardName(t, c)).join(", ") });
+    case "show":
+      return t("log.show", { name: name(event.player), cards: event.cards.map((c) => cardName(t, c)).join(", ") });
     case "voteStarted":
       return t(`log.voteStarted.${event.kind}`, { name: name(event.player) });
     case "vote":

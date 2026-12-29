@@ -18,6 +18,7 @@ import { OpenTable } from "./pages/OpenTable";
 import { Play } from "./pages/Play";
 import { Privacy } from "./pages/Privacy";
 import { Record } from "./pages/Record";
+import { LinkScreen, Screen } from "./pages/Screen";
 import { Setup } from "./pages/Setup";
 import { Welcome } from "./pages/Welcome";
 import { You } from "./pages/You";
@@ -29,7 +30,7 @@ const RETURN = "pokerwise.return";
 /** Signing in goes through Google and ends on the first page. Someone who came by an invitation should still end up at the table. */
 function keepReturnPath(path: string): void {
   try {
-    if (/^\/(join|game)\/[\w-]+$/.test(path)) sessionStorage.setItem(RETURN, path);
+    if (/^\/(join|game|link)\/[\w-]+$/.test(path)) sessionStorage.setItem(RETURN, path);
   } catch {
     // Storage is blocked. They can open the link again.
   }
@@ -69,6 +70,7 @@ export function App() {
   }, []);
   useEffect(() => void load(), [load]);
 
+  if (path === "/screen") return <Screen />;
   if (path === "/privacy") return <Privacy />; // needs no account and no connection to the server
   if (state.status === "loading") {
     return (
@@ -127,6 +129,7 @@ function SignedIn({ me, onChange }: { me: Me; onChange: (me: Me | null) => void 
           <OpenTable me={me} />
         </Route>
         <Route path="/join/:code">{({ code }) => <Join code={decodeURIComponent(code)} />}</Route>
+        <Route path="/link/:token">{({ token }) => <LinkScreen token={token} />}</Route>
         <Route path="/new/record">
           <Record />
         </Route>

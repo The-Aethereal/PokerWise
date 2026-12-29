@@ -31,6 +31,9 @@ export function Welcome() {
             {t("welcome.signIn")}
           </a>
           <p className="help">{t("welcome.who")}</p>
+          <Link className="text-link" href="/screen">
+            {t("screen.use")}
+          </Link>
           <Link className="text-link" href="/privacy">
             {t("privacy.link")}
           </Link>
