@@ -10,7 +10,7 @@ Choices made where the brief was silent, newest phase last.
 - **`name@iitr.ac.in` is refused.** The brief says the domain ends in `.iitr.ac.in`, so a department part is required. The `hd` claim may be `iitr.ac.in` itself.
 - **Sign-in logs the result and the `hd` value only**, never the name or email. That is how the first real IITR login can be checked.
 - **Sessions last 60 days** and live in D1 as SHA-256 hashes, so signing out really ends them.
-- **The email address is stored but shown only to its owner.** It is needed to recognise admins.
+- **The email address is stored but shown only to its owner**, so they can see which account they used. Nothing is decided by it.
 - **Nicknames** are up to 20 characters. Invisible and direction-changing characters are refused, because they can imitate another player. Two players may share a nickname, since the real name is always shown.
 - **The fake-player login is off in `wrangler.jsonc`** and turned on only by the local test commands. A test builds the production Worker and checks the code is absent. `minify` must stay on, because that step removes it.
 - **Themes set the five colours from the brief**; every other shade is mixed from them in `tokens.css`. A browser test measures contrast in all five.
@@ -34,3 +34,20 @@ Choices made where the brief was silent, newest phase last.
 - **Only people in a game can open it** for now. Spectators come in phase 4.
 - **Any signed-in player can be picked for a game**, unless they are seated at another.
 - **Files are rechecked on every visit** instead of being kept for a year. While a deploy spreads, a missing file is answered with the home page, and a browser that kept that answer would stay broken.
+
+## Phase 3
+
+- **Admins are recognised by player ID, not by email** (Suryansh's decision, replacing the brief). College addresses follow a pattern and are easy to guess. Knowing one never let anyone sign in, but nothing should rest on it. The first admin's ID is a secret; the backup is chosen in the app and recorded as a public entry.
+- **Only the first admin chooses the backup**, so the role cannot be passed on or used to push the first admin out.
+- **Entries keep the name a player had at the time.** Otherwise renaming two accounts in the database would swap their balances without breaking the chain. The cost is that names in the ledger cannot be removed, and the privacy page says so.
+- **The database refuses edits and deletes** of ledger entries through triggers. Someone who controls the database could remove those, which is what the chain, the browser's memory and the shared images are for.
+- **Every game needs an open semester.** A game cannot start without one, and a semester cannot close while a game runs. Both are checked in the same database step as the write.
+- **A typed-in result must be entered by one of its players.** It counts at once like any other, and the others can object or correct it.
+- **A correction needs everyone whose figures change**, not only whose balance changes, and shows old and new figures. It resolves only the objections of people who agreed to it.
+- **One correction per game can wait at a time.** A single "I don't agree" ends it, and someone who proposes a change to their own figures has agreed to it.
+- **Players can be added by a correction, never removed.** Someone recorded by mistake is set to zero.
+- **The browser loads the whole ledger and checks all of it** on each Play or Ledger page. A semester is a few hundred small entries.
+- **Semester names cannot be reused or changed.**
+- **An altered ledger shows a warning and no figures.** One that was rebuilt consistently is still shown, under its warning, because the browser cannot tell which version is right.
+- **A finished table stays unfinished until its ledger entry exists**, and is tried again whenever someone from it opens PokerWise.
+- **Each player can add 30 entries and proposals a day.** Entries are permanent, so nobody may flood the ledger. Finished tables do not count.

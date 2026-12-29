@@ -43,10 +43,15 @@ Everything here fits Cloudflare's free plan.
    ```bash
    npx wrangler secret put GOOGLE_CLIENT_ID
    npx wrangler secret put GOOGLE_CLIENT_SECRET
-   npx wrangler secret put ADMIN_EMAILS
    ```
 
-   `ADMIN_EMAILS` is a comma-separated list. They must be IITR addresses, because nobody else can sign in.
+   Once you can sign in (step 6), do that on the live site, open **You**, copy **Your player ID**, and make yourself the first admin with it:
+
+   ```bash
+   npx wrangler secret put ADMIN_ID
+   ```
+
+   After that, open **Ledger**, **Admin page** to start the first semester and choose the backup admin.
 6. **Try it in Testing.** Under **Audience**, add an IITR account and a Gmail account as **Test users**. While the status is Testing, Google turns everyone else away. Check that the IITR account gets in and that PokerWise itself refuses the Gmail one.
 7. **Publish.** Google keeps **Publish app** switched off until **Branding** is complete. There, fill in the app name, the support email, the home page (the live address) and the privacy policy (the live address followed by `/privacy`). If asked for an authorised domain, give `<your-name>.workers.dev`. Do not upload a logo, because that starts a review by Google. Then choose **Audience**, **Publish app**.
 
