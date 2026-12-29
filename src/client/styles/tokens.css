@@ -25,6 +25,21 @@
   --card-red: #b81d2c;
   --card-black: #1c1b22;
   --card-back: var(--card-red);
+  --back-1: #1f4f8f;
+  --back-2: #1c6b4a;
+  --back-3: #5b3a8c;
+  --back-4: #2b2a33;
+  --av-orange: #e8833a;
+  --av-cream: #ffe9cf;
+  --av-brown: #8a5a3c;
+  --av-grey: #9aa3b2;
+  --av-white: #f7f5f0;
+  --av-ink: #26222b;
+  --av-green: #5fae58;
+  --av-pink: #ef8fb0;
+  --av-blue: #5b9bd5;
+  --av-yellow: #f4c64f;
+  --av-red: #d8402f;
   --google-face: #ffffff;
   --google-text: #1f1f1f;
 }

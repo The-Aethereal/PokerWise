@@ -71,15 +71,18 @@ export function Practice() {
     state,
     undoSteps: 0,
     operatorId: ME,
-    names: Object.fromEntries(Object.entries(names).map(([id, realName]) => [id, { realName, nickname: null }])),
+    names: Object.fromEntries(Object.entries(names).map(([id, realName]) => [id, { realName, nickname: null, avatar: id === MAYA ? 2 : id === KABIR ? 1 : 0 }])),
     turnSince: 0,
     gone: {},
     paused: false,
     vote: null,
     chosen: [],
     disagreed: false,
+    offer: null,
+    clock: null,
+    mayRabbit: false,
     seal: null,
-    cards: { fair: { handId: "", roots: { A: "", B: "" }, order: [], commits: {}, values: {}, unused: { cards: [], salts: [] } }, board: BOARD.slice(0, boardSize), shown: over ? { [ME]: MINE, [KABIR]: HIS } : {}, mine: MINE },
+    cards: { fair: { handId: "", roots: { A: "", B: "" }, order: [], commits: {}, values: {}, unused: { cards: [], salts: [] } }, board: BOARD.slice(0, boardSize), board2: [], rabbit: [], shown: over ? { [ME]: MINE, [KABIR]: HIS } : {}, mine: MINE },
     now: 0,
   };
 
@@ -138,10 +141,10 @@ export function Practice() {
             <button className="button quiet" type="button" onClick={() => press("fold")}>
               {t("act.fold")}
             </button>
-            <button className="button" type="button" onClick={() => press(owed > 0 ? "call" : "check")}>
+            <button className={now.right === "raise" ? "button quiet" : "button"} type="button" onClick={() => press(owed > 0 ? "call" : "check")}>
               {owed > 0 ? t("act.call", { amount: owed }) : t("act.check")}
             </button>
-            <button className="button strong" type="button" onClick={() => press("raise")}>
+            <button className={now.right === "raise" ? "button" : "button quiet"} type="button" onClick={() => press("raise")}>
               {t(state.hand!.currentBet > 0 ? "act.raiseTo" : "act.betTo", { amount: now.to ?? 200 })}
             </button>
           </div>

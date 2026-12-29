@@ -28,7 +28,7 @@ export function OpenTable({ me }: { me: Me }) {
     setBusy(true);
     setProblem(null);
     try {
-      const game = await startGame({ mode: mode.mode, players: [me.id], firstDealer: me.id, place: draft.place, ...chips });
+      const game = await startGame({ mode: mode.mode, players: [me.id], firstDealer: me.id, ...chips });
       go(`/game/${game.id}`, { replace: true });
     } catch (error) {
       setProblem(problemText(error));
@@ -41,7 +41,7 @@ export function OpenTable({ me }: { me: Me }) {
       <h1>{t(mode.title)}</h1>
       <p className="lead">{t(mode.intro)}</p>
       <section className="setup-column open-table" aria-label={t("setup.chips")}>
-        <ChipFields draft={draft} onChange={setDraft} />
+        <ChipFields draft={draft} onChange={setDraft} asksTwice={mode.mode !== "real-cards-own-phones"} />
         <button className="button wide" type="button" aria-disabled={busy} onClick={open}>
           {t(busy ? "setup.starting" : "open.now")}
         </button>

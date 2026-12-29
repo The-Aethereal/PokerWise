@@ -10,6 +10,8 @@ import { WonList } from "./Between";
 import { Betting, DEAL, streetIsNew } from "./Betting";
 import { handName, MyCards } from "./Dealt";
 import type { FairPlay } from "./fairPlay";
+import { BetweenExtras, ClockLine, OfferBox, RunTwice } from "./Extras";
+import { play as playSound } from "./feel";
 import { Invite } from "./Invite";
 import { openPot, PickWinner, ShowdownLine } from "./Showdown";
 import { useTableClock, type GameControl } from "./useGame";
@@ -26,6 +28,8 @@ export function OwnPanel({ control, me, play, onRebuy }: { control: GameControl;
     <>
       {game.mode === "online" && play.mine && game.cards && seat && <MyCards game={game} mine={play.mine} folded={seat.folded} />}
       {game.vote && <VoteBox control={control} me={me} />}
+      {game.offer && <OfferBox control={control} me={me} />}
+      <ClockLine control={control} />
       {seat?.away && (
         <Notice text={t("away.you")}>
           <button className="button" type="button" onClick={() => control.send({ type: "back", player: me })}>
@@ -162,6 +166,7 @@ function OwnShowdown({ control, me }: { control: GameControl; me: string }) {
   return (
     <>
       <ShowdownLine game={game} />
+      {contenders(game.state).includes(me) && <RunTwice control={control} />}
       {asked.includes(me) && !answered && (
         <PickWinner
           game={game}
@@ -202,12 +207,14 @@ function OwnBetween({ control, me, play, onRebuy }: { control: GameControl; me: 
   const canDeal = readyPlayers(state).length >= 2;
   const dealer = nextDealer(state);
   const dealt = dealsCards(game.mode);
-  const mayStart = seat && (dealt || operatorId === me || dealer === me);
+  const champion = state.tournament && !canDeal ? readyPlayers(state)[0] : undefined;
+  const mayStart = seat && !champion && (dealt || operatorId === me || dealer === me);
   const mayShow = dealt && seat && play.mine && !game.cards?.shown[me];
   return (
     <>
       <WonList game={game} />
-      {seat?.stack === 0 && <p>{t("own.broke")}</p>}
+      {seat && <BetweenExtras control={control} me={me} />}
+      {seat?.stack === 0 && !champion && <p>{t(state.tournament && !state.tournament.rebuys ? "tournament.out" : "own.broke")}</p>}
       {mayShow && (
         <div className="show-muck">
           {/* Beside a table screen the phone lies open on the table, so it does not say what they were. */}
@@ -217,20 +224,20 @@ function OwnBetween({ control, me, play, onRebuy }: { control: GameControl; me: 
           </button>
         </div>
       )}
-      <p className="instruction">{!canDeal ? t("between.needTwo") : dealt ? t("between.next", { name: names[dealer!]!.realName }) : dealer === me ? t("own.youDeal") : t("between.dealer", { name: names[dealer!]!.realName })}</p>
+      <p className="instruction">{champion ? t(operatorId === me ? "tournament.wonHost" : "tournament.won", { name: names[champion]!.realName }) : !canDeal ? t("between.needTwo") : dealt ? t("between.next", { name: names[dealer!]!.realName }) : dealer === me ? t("own.youDeal") : t("between.dealer", { name: names[dealer!]!.realName })}</p>
       {mayStart ? (
         <button className="button wide" type="button" aria-disabled={!canDeal} onClick={() => canDeal && control.send({ type: "deal" })}>
           {t("between.deal", { number: state.handNumber + 1 })}
         </button>
       ) : (
-        canDeal && <p className="help">{t("own.whoStarts", { dealer: names[dealer!]!.realName, host: names[operatorId]!.realName })}</p>
+        canDeal && !champion && <p className="help">{t("own.whoStarts", { dealer: names[dealer!]!.realName, host: names[operatorId]!.realName })}</p>
       )}
-      {seat && (
+      {seat && (!state.tournament || (state.tournament.rebuys && seat.stack === 0 && !champion)) && (
         <div className="actions two-equal">
           <button className="button quiet" type="button" onClick={onRebuy}>
             {t("players.rebuy")}
           </button>
-          {!seat.away && (
+          {!seat.away && !state.tournament && (
             <button className="button quiet" type="button" onClick={() => control.send({ type: seat.sittingOut ? "sitIn" : "sitOut", player: me })}>
               {t(seat.sittingOut ? "players.sitIn" : "players.sitOut")}
             </button>
@@ -281,7 +288,7 @@ function Lobby({ control, me }: { control: GameControl; me: string }) {
       </ol>
       {host ? (
         <>
-          <label htmlFor="dealer">{t("setup.dealer")}</label>
+          <label htmlFor="dealer">{t(dealsCards(game.mode) ? "lobby.button" : "setup.dealer")}</label>
           <select id="dealer" value={state.button} onChange={(e) => order(ids, e.target.value)}>
             {ids.map((id) => (
               <option key={id} value={id}>
@@ -289,6 +296,7 @@ function Lobby({ control, me }: { control: GameControl; me: string }) {
               </option>
             ))}
           </select>
+          {dealsCards(game.mode) && <p className="help">{t("lobby.buttonHelp")}</p>}
           <button className="button wide" type="button" aria-disabled={ids.length < 2} onClick={() => ids.length >= 2 && control.send({ type: "deal" })}>
             {t(ids.length < 2 ? "lobby.needMore" : "between.deal", { number: 1 })}
           </button>
@@ -296,6 +304,10 @@ function Lobby({ control, me }: { control: GameControl; me: string }) {
       ) : (
         <p>{t("lobby.wait", { name: names[operatorId]!.realName })}</p>
       )}
+      {/* A real link, so the table stays open in this tab. */}
+      <a className="text-link" href="/practice" target="_blank" rel="noreferrer">
+        {t("lobby.practice")}
+      </a>
       {seated && (
         <button className="button quiet wide" type="button" onClick={() => control.send({ type: "leave", player: me })}>
           {t("lobby.leave")}
@@ -307,7 +319,7 @@ function Lobby({ control, me }: { control: GameControl; me: string }) {
 
 function Watcher({ control, me }: { control: GameControl; me: string }) {
   const t = useText();
-  const { state, names, paused } = control.game;
+  const { state, names, paused, mode } = control.game;
   const others = state.seats.filter((s) => !s.left);
   const [after, setAfter] = useState("");
   const beside = others.some((s) => s.id === after) ? after : others.at(-1)!.id;
@@ -315,16 +327,17 @@ function Watcher({ control, me }: { control: GameControl; me: string }) {
   return (
     <div className="watcher">
       <p>{t("own.watching")}</p>
-      {state.seats.length < MAX_PLAYERS && !paused && (
+      {state.seats.length < MAX_PLAYERS && !paused && !(state.tournament && state.handNumber > 0) && (
         <>
-          <label htmlFor="beside">{t("players.after")}</label>
-          <select id="beside" value={beside} onChange={(e) => setAfter(e.target.value)}>
+          {/* Online, nobody really sits beside anybody. */}
+          {mode !== "online" && <label htmlFor="beside">{t("players.after")}</label>}
+          {mode !== "online" && <select id="beside" value={beside} onChange={(e) => setAfter(e.target.value)}>
             {others.map((s) => (
               <option key={s.id} value={s.id}>
                 {names[s.id]!.realName}
               </option>
             ))}
-          </select>
+          </select>}
           <button className="button wide" type="button" onClick={() => control.send({ type: "join", player: me, after: beside })}>
             {t("own.sit", { amount: state.buyIn })}
           </button>
@@ -341,20 +354,7 @@ export function useNudge(control: GameControl | null): void {
   useEffect(() => {
     if (!at) return;
     navigator.vibrate?.([200, 100, 200]);
-    try {
-      const audio = new AudioContext();
-      const tone = audio.createOscillator();
-      const loudness = audio.createGain();
-      loudness.gain.setValueAtTime(0.25, audio.currentTime);
-      loudness.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.6);
-      tone.frequency.value = 660;
-      tone.connect(loudness).connect(audio.destination);
-      tone.start();
-      tone.stop(audio.currentTime + 0.6);
-      tone.onended = () => void audio.close();
-    } catch {
-      // No sound here. The message on screen still shows.
-    }
+    playSound("nudge");
   }, [at]);
 }
 

@@ -95,3 +95,16 @@ Choices made where the brief was silent, newest phase last.
 - **The welcome cards show once per browser**, and the hint switch belongs to the device.
 - **Poker words in help text are marked `[[term|shown words]]`** in the language files, and a test checks that each one has a glossary entry.
 
+## Phase 7
+
+- **Agreements are asked at the table:** everyone affected gets a yes or no, one no is enough, and silence counts as no after 30 seconds. With one phone, the operator records what the group agreed out loud.
+- **Straddles need 2 big blinds in the stack** and three players. The next raise is then at least another 2 big blinds.
+- **A bomb pot takes no blinds.** The button still moves.
+- **The 7-2 bounty** counts any seven and two, also after a chop. When the app deals, it is collected as soon as the winner's cards are on show. With real cards on own phones, most of the others confirm it by vote, so that no single player can refuse.
+- **Run it twice** is offered for 10 seconds when the host switched it on and everyone in the hand is connected. The second board uses the next cards of the same sealed deck, and is checked like the first.
+- **Rabbit hunting** needs the cards that would have come, so after an early end only those are kept, for up to two minutes or until the next hand. All other hidden cards are deleted at once, as before.
+- **Tournaments:** the starting stack equals the buy-in. Blinds rise between hands by time played, without counting pauses. Players who go out in the same hand rank by the chips they started it with, and equal ones share the prizes. If the host ends early, everyone still in ranks by chips. Absent players keep getting cards and paying blinds. Buying back in is off unless the host allows it, and always costs the full buy-in.
+- **Nobody can join a tournament after its first hand.**
+- **Sounds are generated in the browser**, so there is nothing to download. Sounds and flying objects are switched per device, pictures and card backs per account.
+- **Hints also guard against folding when checking is free.** Turning hints off removes that question.
+- **"You" labels a player's own seat** on their own screen. Everyone else sees the real name.

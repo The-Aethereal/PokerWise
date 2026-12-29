@@ -4,6 +4,7 @@ import type { Hand } from "../../engine/types";
 import type { GameView } from "../../shared/games";
 import { Names } from "../art/Names";
 import { useText } from "../i18n";
+import { RunTwice } from "./Extras";
 import { potName } from "./Felt";
 import type { GameControl } from "./useGame";
 
@@ -13,7 +14,8 @@ export function Showdown({ control }: { control: GameControl }) {
   return (
     <>
       <ShowdownLine game={control.game} />
-      <PickWinner key={index} game={control.game} index={index} onPick={(winners) => void control.send({ type: "award", pot: index, winners })} />
+      <RunTwice control={control} />
+      <PickWinner key={`${index} ${control.game.state.hand!.twice}`} game={control.game} index={index} onPick={(winners) => void control.send({ type: "award", pot: index, winners })} />
     </>
   );
 }
@@ -22,13 +24,14 @@ export const openPot = ({ state }: GameView) => state.hand!.pots.findIndex((p) =
 
 export function ShowdownLine({ game: { state, names } }: { game: GameView }) {
   const t = useText();
-  const { cardsToCome } = state.hand!;
-  return <p className="instruction">{cardsToCome > 0 ? t("showdown.runOut", { count: cardsToCome }) : t("showdown.first", { name: names[showsFirst(state)!]!.realName })}</p>;
+  const { cardsToCome, twice } = state.hand!;
+  return <p className="instruction">{cardsToCome > 0 ? t(twice ? "showdown.runOutTwice" : "showdown.runOut", { count: cardsToCome }) : t("showdown.first", { name: names[showsFirst(state)!]!.realName })}</p>;
 }
 
 /** The best hand in one pot is also the best in later pots it can win, so it starts out chosen there. */
 function likelyWinners(hand: Hand, index: number): string[] {
-  const before = hand.pots[index - 1]?.shares ?? [];
+  const board = hand.pots[index]!.board;
+  const before = hand.pots.slice(0, index).findLast((p) => p.board === board)?.shares ?? [];
   return before.map((s) => s.id).filter((id) => hand.pots[index]!.eligible.includes(id));
 }
 
@@ -62,7 +65,7 @@ export function PickWinner({ game, index, own, onPick }: PickProps) {
   return (
     <>
       <div role="status">
-        <h2>{several ? t("showdown.whoOf", { pot: potName(t, index), amount: pot.amount }) : t("showdown.who", { amount: pot.amount })}</h2>
+        <h2>{several ? t("showdown.whoOf", { pot: potName(t, hand.pots, index), amount: pot.amount }) : t("showdown.who", { amount: pot.amount })}</h2>
       </div>
       {several && <p className="help">{t(index === 0 ? "showdown.mainHelp" : "showdown.sideHelp")}</p>}
       <div className="winners" role="group" aria-label={t(chop ? "showdown.pickSeveral" : "showdown.pickOne")}>

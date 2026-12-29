@@ -87,7 +87,7 @@ export function useFairPlay(control: GameControl | null, me: string | null): Fai
   const [checked, setChecked] = useState<{ key: string; result: FairResult } | null>(null);
   const [failures, setFailures] = useState<Failure[]>([]);
   // Everything that is on show, so a card that quietly changes is checked again.
-  const key = cards ? JSON.stringify([cards.fair, cards.board, cards.shown, mine]) : "";
+  const key = cards ? JSON.stringify([cards.fair, cards.board, cards.board2, cards.rabbit, cards.shown, mine]) : "";
   useEffect(() => {
     if (!cards) return;
     void checkCards(cards, mine, me).then((result) => {
@@ -100,8 +100,8 @@ export function useFairPlay(control: GameControl | null, me: string | null): Fai
   return { result: checked?.key === key ? checked.result : undefined, failures, dismiss, mine };
 }
 
-export function seenCards({ board, shown }: CardsView, mine: SeenCard[] | null, me: string | null): CardsSeen {
-  return { mine: me && mine ? { player: me, cards: mine } : null, board, shown };
+export function seenCards({ board, board2, rabbit, shown }: CardsView, mine: SeenCard[] | null, me: string | null): CardsSeen {
+  return { mine: me && mine ? { player: me, cards: mine } : null, board, board2, rabbit, shown };
 }
 
 export function checkCards(cards: CardsView, mine: SeenCard[] | null, me: string | null): Promise<FairResult> {

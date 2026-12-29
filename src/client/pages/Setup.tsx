@@ -67,7 +67,7 @@ export function Setup({ me }: { me: Me }) {
     setProblem(null);
     setStarting(true);
     try {
-      const game = await startGame({ mode: "real-cards-one-phone", players: chosen, firstDealer: firstDealer!, place: draft.place, ...chips });
+      const game = await startGame({ mode: "real-cards-one-phone", players: chosen, firstDealer: firstDealer!, ...chips });
       go(`/game/${game.id}`, { replace: true });
     } catch (error) {
       setProblem(problemText(error));

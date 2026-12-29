@@ -1,12 +1,16 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "wouter";
 import type { Me } from "../../shared/api";
-import { NICKNAME_MAX, REPOSITORY_URL, THEMES, type Theme } from "../../shared/config";
+import { AVATARS, CARD_BACKS, NICKNAME_MAX, REPOSITORY_URL, THEMES, type Theme } from "../../shared/config";
 import { cleanNickname } from "../../shared/nickname";
 import { saveMe, signOut } from "../api";
+import { Avatar, avatarName } from "../art/Avatar";
+import { applyBack, Back } from "../art/Cards";
 import { LockIcon } from "../art/icons";
 import { Seat } from "../art/Seat";
 import { LANGUAGES, setLanguage, useText, type TextKey } from "../i18n";
+import { Toggle } from "../Toggle";
+import { setChoice, useChoice } from "../game/feel";
 import { setHints, useHints } from "../learn/hints";
 import { applyTheme } from "../theme";
 
@@ -25,7 +29,7 @@ export function You({ me, onChange }: Props) {
       <div className="you">
         <div className="you-main">
           <section className="table-panel seat-panel" aria-label={t("you.seat")}>
-            <Seat player={{ realName: me.realName, nickname: cleaned.ok ? cleaned.value : me.nickname }} />
+            <Seat player={{ realName: me.realName, nickname: cleaned.ok ? cleaned.value : me.nickname, avatar: me.avatar }} />
             {me.admin && <span className="tag">{t("you.admin")}</span>}
           </section>
           <Nickname me={me} draft={draft} setDraft={setDraft} onChange={onChange} />
@@ -122,11 +126,12 @@ function Appearance({ me, onChange }: Props) {
   const t = useText();
   const [failed, setFailed] = useState(false);
 
-  async function save(changes: { theme: Theme } | { language: string }) {
+  async function save(changes: { theme: Theme } | { language: string } | { avatar: number } | { cardBack: number }) {
     setFailed(false);
     const next = { ...me, ...changes };
     const show = async (who: Me) => {
       applyTheme(who.theme);
+      applyBack(who.cardBack);
       await setLanguage(who.language);
       onChange(who);
     };
@@ -159,6 +164,29 @@ function Appearance({ me, onChange }: Props) {
         </div>
         <p className="help">{t("you.themeHelp")}</p>
       </fieldset>
+      <fieldset>
+        <legend>{t("you.avatar")}</legend>
+        <div className="pictures">
+          {Array.from({ length: AVATARS }, (_, i) => (
+            <label key={i} className="picture">
+              <input type="radio" name="avatar" checked={me.avatar === i} onChange={() => save({ avatar: i })} aria-label={avatarName(t, i)} />
+              {i === 0 ? <span className="seat-chip">{(me.nickname ?? me.realName)[0]?.toLocaleUpperCase()}</span> : <Avatar number={i} />}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>{t("you.cardBack")}</legend>
+        <div className="pictures backs">
+          {Array.from({ length: CARD_BACKS }, (_, i) => (
+            <label key={i} className="picture">
+              <input type="radio" name="back" checked={me.cardBack === i} onChange={() => save({ cardBack: i })} aria-label={t("you.cardBackNumber", { number: i + 1 })} />
+              <Back design={i} />
+            </label>
+          ))}
+        </div>
+        <p className="help">{t("you.cardBackHelp")}</p>
+      </fieldset>
       <label htmlFor="language">{t("you.language")}</label>
       <select id="language" value={me.language} onChange={(e) => save({ language: e.target.value })}>
         {LANGUAGES.map(({ code, name }) => (
@@ -178,6 +206,8 @@ function Appearance({ me, onChange }: Props) {
 function Playing({ me, onChange }: Props) {
   const t = useText();
   const hints = useHints();
+  const sounds = useChoice("sounds");
+  const throws = useChoice("throws");
   const [failed, setFailed] = useState(false);
   async function share(shareStyle: boolean) {
     setFailed(false);
@@ -193,6 +223,8 @@ function Playing({ me, onChange }: Props) {
     <section className="playing">
       <h2>{t("you.playing")}</h2>
       <Toggle on={hints} onChange={setHints} text={t("you.hints")} help={t("you.hintsHelp")} />
+      <Toggle on={sounds} onChange={(on) => setChoice("sounds", on)} text={t("you.sounds")} help={t("you.soundsHelp")} />
+      <Toggle on={throws} onChange={(on) => setChoice("throws", on)} text={t("you.throws")} help={t("you.throwsHelp")} />
       <Toggle on={me.shareStyle} onChange={share} text={t("you.shareStyle")} help={t("you.shareStyleHelp")} />
       <Link className="text-link" href={`/ledger/player/${encodeURIComponent(me.id)}`}>
         {t("you.stats")}
@@ -201,18 +233,6 @@ function Playing({ me, onChange }: Props) {
         {failed ? t("error.saveFailed") : null}
       </p>
     </section>
-  );
-}
-
-export function Toggle({ on, onChange, text, help }: { on: boolean; onChange: (on: boolean) => void; text: string; help: string }) {
-  return (
-    <label className="toggle">
-      <input type="checkbox" role="switch" checked={on} onChange={(e) => onChange(e.target.checked)} />
-      <span>
-        <span className="toggle-text">{text}</span>
-        <span className="help">{help}</span>
-      </span>
-    </label>
   );
 }
 

@@ -6,6 +6,7 @@ import { linkScreen, loadScreen } from "../api";
 import { WonList } from "../game/Between";
 import { Felt } from "../game/Felt";
 import { Invite, Qr } from "../game/Invite";
+import type { Flying } from "../game/Extras";
 import { useLive, useScreenAwake } from "../game/useGame";
 import { useText, type TextKey } from "../i18n";
 import { BRAND, Wordmark } from "../Shell";
@@ -40,6 +41,7 @@ export function Screen() {
   const [token, setToken] = useState(() => savedToken() ?? makeToken());
   const [game, setGame] = useState<GameView | null>(null);
   const [waiting, setWaiting] = useState(true);
+  const [flying, setFlying] = useState<Flying[]>([]);
   const linked = game !== null;
   const over = game?.state.phase === "ended";
 
@@ -67,6 +69,11 @@ export function Screen() {
   }, [token, linked, waiting]);
 
   const live = useLive(linked && !over ? `/api/screens/${token}/live` : null, (message) => {
+    if (message.type === "throw") {
+      const key = Date.now() + Math.random();
+      setFlying((old) => [...old.slice(-7), { ...message, key }]);
+      setTimeout(() => setFlying((old) => old.filter((f) => f.key !== key)), 1800);
+    }
     if (message.type === "game") setGame((old) => (old && message.game.version < old.version ? old : { ...message.game, id: old?.id ?? "", names: { ...old?.names, ...message.game.names } }));
   });
   useScreenAwake(linked && !over);
@@ -103,7 +110,7 @@ export function Screen() {
   }
   return (
     <main className="screen">
-      <Felt game={game} />
+      <Felt game={game} flying={flying} />
       <ScreenLine game={game} live={live} />
       {over && (
         <button className="button" type="button" onClick={startAgain}>

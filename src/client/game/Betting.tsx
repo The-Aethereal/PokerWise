@@ -15,11 +15,13 @@ export function Betting({ control, own }: { control: GameControl; own?: boolean 
   const { state, names } = control.game;
   const [raising, setRaising] = useState(false);
   const [allIn, setAllIn] = useState<{ command: TableCommand; amount: number } | null>(null);
+  const [folding, setFolding] = useState(false);
   const can = options(state)!;
   const hints = useHints();
   useEffect(() => {
     setRaising(false);
     setAllIn(null);
+    setFolding(false);
   }, [control.game.turn]);
 
   const player = can.player;
@@ -47,11 +49,11 @@ export function Betting({ control, own }: { control: GameControl; own?: boolean 
         )}
       </div>
       {raising && can.raise ? (
-        <Raise raise={can.raise} step={state.blinds.smallBlind} opening={opening} onBack={() => setRaising(false)} onChoose={(to) => choose({ type: "raise", player, to }, to - seat.bet)} />
+        <Raise stack={seat.stack + seat.bet} raise={can.raise} step={state.blinds.smallBlind} opening={opening} onBack={() => setRaising(false)} onChoose={(to) => choose({ type: "raise", player, to }, to - seat.bet)} />
       ) : (
         <>
           <div className="actions">
-            <button className="button quiet" type="button" onClick={() => control.send({ type: "fold", player })}>
+            <button className="button quiet" type="button" onClick={() => (can.canCheck && hints ? setFolding(true) : control.send({ type: "fold", player }))}>
               {t("act.fold")}
             </button>
             {can.canCheck ? (
@@ -71,6 +73,17 @@ export function Betting({ control, own }: { control: GameControl; own?: boolean 
           </div>
           {hints && <p className="help">{explain(t, can, opening)}</p>}
         </>
+      )}
+      {folding && (
+        <Sheet title={t("foldFree.title")} onClose={() => setFolding(false)}>
+          <p>{t("foldFree.body")}</p>
+          <button className="button wide" type="button" onClick={() => control.send({ type: "check", player })}>
+            {t("act.check")}
+          </button>
+          <button className="button quiet wide" type="button" onClick={() => control.send({ type: "fold", player })}>
+            {t("foldFree.yes")}
+          </button>
+        </Sheet>
       )}
       {allIn && (
         <Sheet title={own ? t("allIn.own") : t("allIn.title", { name: name.realName })} onClose={() => setAllIn(null)}>
@@ -101,6 +114,7 @@ function explain(t: ReturnType<typeof useText>, can: Options, opening: boolean):
 }
 
 interface RaiseProps {
+  stack: number;
   raise: NonNullable<Options["raise"]>;
   step: number;
   opening: boolean;
@@ -108,7 +122,7 @@ interface RaiseProps {
   onChoose: (to: number) => void;
 }
 
-function Raise({ raise, step, opening, onBack, onChoose }: RaiseProps) {
+function Raise({ stack, raise, step, opening, onBack, onChoose }: RaiseProps) {
   const t = useText();
   const { min, max } = raise;
   const [text, setText] = useState(String(min));
@@ -141,7 +155,7 @@ function Raise({ raise, step, opening, onBack, onChoose }: RaiseProps) {
         ))}
       </div>
       <p className={fine ? "help" : "status problem"} role="status">
-        {t("raise.range", { min, max })}
+        {t(max === stack ? "raise.range" : "raise.rangeStack", { min, max, stack })}
       </p>
       <div className="actions two">
         <button className="button quiet" type="button" onClick={onBack}>

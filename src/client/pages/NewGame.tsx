@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { Link, Redirect, useLocation, useSearch } from "wouter";
+import { useLedger } from "../ledger/store";
+import { NoSemester } from "./Record";
 import { Scene } from "../art/Scenes";
 import { useText, type TextKey } from "../i18n";
 import { nextStep, READY_MODES, readAnswers, type Answers } from "../modes";
@@ -25,8 +27,17 @@ export function NewGame() {
   const t = useText();
   const answers = readAnswers(useSearch());
   const step = nextStep(answers);
+  const { data } = useLedger();
   const link = (more: object) => `/new?${new URLSearchParams({ ...answers, ...more } as Record<string, string>)}`;
 
+  if (data && !data.book.open) {
+    return (
+      <>
+        <h1>{t("play.noSemester")}</h1>
+        <NoSemester />
+      </>
+    );
+  }
   if ("mode" in step) {
     const start = READY_MODES[step.mode];
     if (answers.have !== "chips") return <Redirect to={start} replace />;

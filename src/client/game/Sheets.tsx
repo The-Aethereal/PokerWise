@@ -1,13 +1,12 @@
 import { useEffect, useState } from "react";
 import type { LogEntry, LogEvent, Member } from "../../shared/games";
-import { MAX_PLAYERS } from "../../engine/engine";
+import { apply, MAX_PLAYERS, readyPlayers } from "../../engine/engine";
 import { loadLog, loadMembers } from "../api";
 import { cardName } from "../art/Cards";
 import { Names } from "../art/Names";
 import { currentLanguage, useText, type TextKey } from "../i18n";
 import { NumberField } from "../NumberField";
 import { Sheet } from "../Sheet";
-import { potName } from "./Felt";
 import { Net } from "./Results";
 import type { GameControl } from "./useGame";
 
@@ -166,13 +165,17 @@ export function BlindsSheet({ control, onClose }: Props) {
 
 export function EndSheet({ control, onClose }: Props) {
   const t = useText();
-  const ready = control.game.state.phase === "between";
+  const { state } = control.game;
+  const ready = state.phase === "between" && !control.game.seal;
+  // A tournament ends in prizes. Working them out here shows exactly what will be recorded.
+  const after = ready ? { ...control.game, state: apply(state, { type: "end" }).state } : control.game;
   return (
     <Sheet title={t("menu.end")} onClose={onClose}>
       {ready ? (
         <>
           <p>{t("end.check")}</p>
-          <Net game={control.game} />
+          {state.tournament && readyPlayers(state).length > 1 && <p className="status problem">{t("tournament.early")}</p>}
+          <Net game={after} />
           <p className="help">{t("end.forGood")}</p>
           <Problem control={control} />
           <button className="button wide" type="button" onClick={() => control.send({ type: "end" })}>
@@ -231,7 +234,7 @@ export function describe(t: ReturnType<typeof useText>, event: LogEvent, name: (
     case "raise":
       return t(event.allIn ? `log.${event.type}AllIn` : `log.${event.type}`, { name: name(event.player), amount: event.amount });
     case "won":
-      return t(event.chop ? "log.wonShare" : "log.won", { name: name(event.player), amount: event.amount, pot: potName(t, event.pot) });
+      return t(event.chop ? "log.wonShare" : "log.won", { name: name(event.player), amount: event.amount, pot: event.pot === 0 ? t("pot.main") : t("pot.side", { number: event.pot }) });
     case "start":
       return t("log.start", { buyIn: event.buyIn, small: event.smallBlind, big: event.bigBlind, ante: event.ante });
     case "blinds":
@@ -243,11 +246,24 @@ export function describe(t: ReturnType<typeof useText>, event: LogEvent, name: (
     case "disagreed":
     case "noDeal":
     case "playersChanged":
+    case "runTwice":
     case "pause":
     case "resume":
       return t(`log.${event.type}`);
+    case "offer":
+    case "offerDropped":
+      return t(`log.${event.type}.${event.kind}`, { amount: "amount" in event ? event.amount : 0 });
+    case "bombSet":
+    case "bountySet":
+      return t(event.amount > 0 ? `log.${event.type}` : `log.${event.type}Off`, { amount: event.amount });
+    case "bombPot":
+      return t("log.bombPot", { amount: event.amount });
+    case "bounty":
+      return t("log.bounty", { name: name(event.player), from: name(event.from), amount: event.amount });
     case "board":
-      return t("log.board", { cards: event.cards.map((c) => cardName(t, c)).join(", ") });
+    case "board2":
+    case "rabbit":
+      return t(`log.${event.type}`, { cards: event.cards.map((c) => cardName(t, c)).join(", ") });
     case "show":
       return t("log.show", { name: name(event.player), cards: event.cards.map((c) => cardName(t, c)).join(", ") });
     case "voteStarted":

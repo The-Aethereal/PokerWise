@@ -18,7 +18,7 @@ const RANKINGS = [
   ["high", "As Jc 8d 6h 3s"],
 ] as const;
 
-const RULES = ["goal", "deal", "blinds", "turn", "raise", "streets", "allin", "sidepots", "showdown", "odd", "rebuy", "sit", "headsup", "burn"] as const;
+const RULES = ["goal", "deal", "blinds", "turn", "raise", "streets", "allin", "sidepots", "showdown", "odd", "rebuy", "sit", "headsup", "extras", "tournament", "burn"] as const;
 const TABS = ["rankings", "rules", "words"] as const;
 export type HelpTab = (typeof TABS)[number];
 

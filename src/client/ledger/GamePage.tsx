@@ -44,7 +44,7 @@ function Loaded({ data, game }: { data: LedgerData; game: Game }) {
       <Back to={`/ledger/games?s=${semester.seq}`} />
       <h1>{gameTitle(t, result)}</h1>
       <p className="help">
-        {t(`game.mode.${result.mode}`, { name: result.host.name, hands: result.hands ?? 0 })} {semester.name}
+        {t(`game.mode.${result.mode}`, { name: result.host.name, hands: result.hands ?? 0 })} {result.tournament && t("game.tournament")} {semester.name}
       </p>
       {objections.length > 0 && (
         <section className="notice" aria-labelledby="objections">

@@ -10,7 +10,7 @@ import { useLedger, type LedgerData } from "./store";
 /** The name written in the ledger, with today's nickname beside it. */
 export function Who({ person }: { person: Person }) {
   const { data } = useLedger();
-  return <Names who={{ realName: person.name, nickname: data?.names[person.id]?.nickname ?? null }} />;
+  return <Names who={{ realName: person.name, nickname: data?.names[person.id]?.nickname ?? null, avatar: 0 }} />;
 }
 
 /** Shows the page once the ledger is here, or says why it is not. */

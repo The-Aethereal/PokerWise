@@ -1,6 +1,6 @@
 # Progress
 
-**Phases 4 to 6 are finished.** Phase 7 is next. Suryansh asked on 29 December 2026 for all remaining phases to be built without stopping in between.
+**Phases 4 to 7 are finished.** Phase 8 is next. Suryansh asked on 29 December 2026 for all remaining phases to be built without stopping in between.
 
 ## Works
 - Google sign-in for IITR accounts only, profile, five themes, English language file, privacy page
@@ -8,6 +8,7 @@
 - Real cards with everyone on their own phone: join by link, code or QR, live updates, reconnecting, votes, nudges, host change, pause, spectators and chat
 - Online tables and table screens, where the app deals: sealed decks checked by every phone, showdowns, win chances
 - Welcome cards, practice hand, rules, rankings, glossary, fairness page, replays, statistics, leaders and awards
+- Tournaments, straddles, bomb pots, the 7-2 bounty, running it twice, rabbit hunts, throws, pictures, card backs and sounds
 - Ledger: semesters, balances, who owes whom in two views, the games behind every number, My games, CSV
 - Ledger-only games, typed in by one of the players. The form is kept on the device until saved
 - Objections, corrections that everyone affected agrees to, and a public list of every entry
@@ -16,7 +17,6 @@
 - Result image to share, download or copy
 
 ## Unfinished
-- Tournament, straddle, bomb pot and the other extras (phase 7)
 - Translations and voice chat (phase 8)
 
 ## Known problems

@@ -26,7 +26,7 @@ async function call<T>(path: string, method = "GET", body?: unknown): Promise<T>
 }
 
 export const loadMe = () => call<MeResponse>("/api/me");
-export const saveMe = (changes: { nickname?: string; theme?: Theme; language?: string; shareStyle?: boolean }) => call<MeResponse>("/api/me", "PATCH", changes);
+export const saveMe = (changes: { nickname?: string; theme?: Theme; language?: string; shareStyle?: boolean; avatar?: number; cardBack?: number }) => call<MeResponse>("/api/me", "PATCH", changes);
 export const signOut = () => call<void>("/auth/signout", "POST");
 
 export const loadLedger = () => call<LedgerResponse>("/api/ledger");

@@ -21,6 +21,7 @@ export function handName(t: T, hole: string[], board: string[]): string {
 export function MyCards({ game, mine, folded }: { game: GameView; mine: SeenCard[]; folded: boolean }) {
   const t = useText();
   const board = game.cards!.board.map((c) => c.card);
+  const between = game.state.phase === "between";
   const hole = mine.map((c) => c.card);
   return (
     <div className={folded ? "my-cards folded" : "my-cards"}>
@@ -32,7 +33,7 @@ export function MyCards({ game, mine, folded }: { game: GameView; mine: SeenCard
       <div className="my-board">
         {[0, 1, 2, 3, 4].map((i) => (board[i] ? <Face key={i} card={board[i]} /> : <span key={i} className="slot" />))}
       </div>
-      {!folded && <p className="my-hand">{t("own.youHave", { hand: handName(t, hole, board) })}</p>}
+      {!folded && !between && <p className="my-hand">{t("own.youHave", { hand: handName(t, hole, board) })}</p>}
     </div>
   );
 }
@@ -79,11 +80,15 @@ export function PeekCards({ game, mine, me }: { game: GameView; mine: SeenCard[]
 /** Each face-up hand's chance to win, while cards are still to come. Worked out on this device from public cards. */
 export function useChances(game: GameView): Record<string, number> {
   const cards = game.cards;
-  const ids = cards && game.state.phase === "showdown" && cards.board.length < 5 ? game.state.seats.filter((s) => cards.shown[s.id] && !s.folded).map((s) => s.id) : [];
-  const key = ids.length > 1 ? `${ids.join()} ${cards!.board.map((c) => c.card).join()}` : "";
+  const hand = game.state.hand;
+  // In the second run, the cards count that lay there when the betting ended, and then its own.
+  const second = cards && hand?.twice && cards.board.length === 5;
+  const board = !cards ? [] : second ? [...cards.board.slice(0, 5 - hand.cardsToCome), ...cards.board2] : cards.board;
+  const ids = cards && game.state.phase === "showdown" && board.length < 5 ? game.state.seats.filter((s) => cards.shown[s.id] && !s.folded).map((s) => s.id) : [];
+  const key = ids.length > 1 ? `${ids.join()} ${board.map((c) => c.card).join()}` : "";
   return useMemo(() => {
     if (!key) return {};
-    const chances = winChances(ids.map((id) => cards!.shown[id]!.map((c) => c.card)), cards!.board.map((c) => c.card));
+    const chances = winChances(ids.map((id) => cards!.shown[id]!.map((c) => c.card)), board.map((c) => c.card));
     return Object.fromEntries(ids.map((id, i) => [id, chances[i]!]));
   }, [key]);
 }

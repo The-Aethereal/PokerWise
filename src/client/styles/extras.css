@@ -1,0 +1,52 @@
+.av-orange { fill: var(--av-orange); }
+.av-cream { fill: var(--av-cream); }
+.av-brown { fill: var(--av-brown); }
+.av-grey { fill: var(--av-grey); }
+.av-white { fill: var(--av-white); }
+.av-ink { fill: var(--av-ink); }
+.av-green { fill: var(--av-green); }
+.av-pink { fill: var(--av-pink); }
+.av-blue { fill: var(--av-blue); }
+.av-yellow { fill: var(--av-yellow); }
+.av-red { fill: var(--av-red); }
+.av-line { fill: none; stroke: var(--av-ink); stroke-width: 1.8; stroke-linecap: round; }
+.back-1 { fill: var(--back-1); }
+.back-2 { fill: var(--back-2); }
+.back-3 { fill: var(--back-3); }
+.back-4 { fill: var(--back-4); }
+.card-back-line { fill: none; }
+.avatar { display: block; width: 100%; height: 100%; }
+.seat-face { flex: none; width: 48px; height: 48px; padding: 4px; border-radius: 50%; background: var(--felt); }
+.plate-face { position: absolute; left: -9px; top: -11px; width: 25px; height: 25px; padding: 2px; border-radius: 50%; background: var(--felt-dark); box-shadow: 0 0 0 1.5px var(--control-line); }
+.plate.faded .plate-face { opacity: 0.5; }
+.plate-tap { position: absolute; inset: 0; border: 0; border-radius: inherit; background: none; cursor: pointer; }
+.plate-tap:hover { box-shadow: inset 0 0 0 2px var(--accent); }
+.plate-bet { white-space: nowrap; }
+.pictures { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 8px; margin: 10px 0; }
+.picture { position: relative; display: grid; place-items: center; min-height: 60px; padding: 7px; border-radius: 16px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); cursor: pointer; }
+.picture input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.picture:has(:checked) { box-shadow: inset 0 0 0 3px var(--accent); }
+.picture:has(:focus-visible) { outline: 3px solid var(--text); outline-offset: 2px; }
+.picture .avatar { width: 44px; height: 44px; }
+.picture .face { width: 40px; }
+.toggles, .extra { display: grid; gap: 12px; }
+.extra { gap: 8px; justify-items: start; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.clock-line { color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; }
+.board.second { margin-top: 4px; }
+.rabbit { display: grid; justify-items: center; gap: 0; opacity: 0.72; }
+.throw-list { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.throw-list button { display: grid; justify-items: center; gap: 4px; padding: 10px 2px; border: 0; border-radius: 14px; background: var(--bg); font-size: 0.8125rem; font-weight: 600; cursor: pointer; }
+.throw-list button:hover { background: var(--line); }
+.throw-list svg { width: 38px; height: 38px; }
+.throws { position: absolute; inset: 24px 48px; z-index: 3; pointer-events: none; }
+.flying { position: absolute; left: var(--x1); top: var(--y1); width: 44px; height: 44px; margin: -22px; }
+.screen .flying { width: 9vh; height: 9vh; margin: -4.5vh; }
+@media (prefers-reduced-motion: no-preference) {
+  .flying { animation: fly 0.55s cubic-bezier(0.4, 0, 0.8, 0.6), land 1.2s 0.55s ease-in forwards; }
+  @keyframes fly { from { left: var(--x0); top: var(--y0); rotate: -540deg; scale: 0.5; } }
+  @keyframes land { 0% { scale: 1.35 1.1; } 15% { scale: 1.6 0.9; } 100% { scale: 1.3; translate: 0 26px; opacity: 0; } }
+}
+@media (min-width: 860px) {
+  .plate-face { left: -16px; top: -18px; width: 44px; height: 44px; }
+  .throws { inset: 34px 82px; }
+}

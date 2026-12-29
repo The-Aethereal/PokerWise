@@ -3,6 +3,7 @@ import { Link, Route, Switch, useLocation } from "wouter";
 import { navigate } from "wouter/use-browser-location";
 import type { Me } from "../shared/api";
 import { loadMe } from "./api";
+import { applyBack } from "./art/Cards";
 import { setLanguage, useText } from "./i18n";
 import { Game } from "./pages/Game";
 import { FairPage } from "./learn/FairPage";
@@ -64,6 +65,7 @@ export function App() {
       const { user } = await loadMe();
       if (user) {
         applyTheme(user.theme);
+        applyBack(user.cardBack);
         await setLanguage(user.language);
         const back = takeReturnPath();
         if (back) navigate(back, { replace: true });

@@ -3,6 +3,7 @@ import { WAIT } from "../../shared/config";
 import type { ChatMessage, CommandBody, GameView, LiveMessage, SealMessage, TableCommand, TableView } from "../../shared/games";
 import { ApiError, loadGame, sendCommand, takeOver } from "../api";
 import type { TextKey } from "../i18n";
+import type { Flying } from "./Extras";
 import { problemText } from "./problems";
 
 export interface GameControl {
@@ -18,6 +19,8 @@ export interface GameControl {
   live: boolean;
   /** Who is waiting for this player, after a nudge. */
   nudged: { by: string; at: number } | null;
+  /** What is in the air right now. */
+  flying: Flying[];
   /** Add this to the phone's clock to get the table's. */
   clockOffset: number;
   /** Speaks over the live connection. Only for the shuffle. */
@@ -33,6 +36,7 @@ export function useGame(id: string): { control: GameControl | null; missing: boo
   const [waiting, setWaiting] = useState<CommandBody | null>(null);
   const [chat, setChat] = useState<ChatMessage[]>([]);
   const [nudged, setNudged] = useState<{ by: string; at: number } | null>(null);
+  const [flying, setFlying] = useState<Flying[]>([]);
   const [clockOffset, setClockOffset] = useState(0);
   const working = useRef(false); // a second tap can come before React draws the busy state
 
@@ -66,7 +70,11 @@ export function useGame(id: string): { control: GameControl | null; missing: boo
   }, []);
   const live = useLive(game !== null && game.state.phase !== "ended" ? `/api/games/${id}/live` : null, (message) => {
     if (message.type === "game") take(message.game);
-    else if (message.type === "nudge") setNudged({ by: message.by, at: Date.now() });
+    else if (message.type === "throw") {
+      const key = Date.now() + Math.random();
+      setFlying((old) => [...old.slice(-7), { ...message, key }]);
+      setTimeout(() => setFlying((old) => old.filter((f) => f.key !== key)), 1800);
+    } else if (message.type === "nudge") setNudged({ by: message.by, at: Date.now() });
     else setChat((old) => [...old, ...message.messages.filter((m) => !old.some((o) => o.seq === m.seq))].slice(-50));
   }, socket);
 
@@ -102,6 +110,7 @@ export function useGame(id: string): { control: GameControl | null; missing: boo
     chat,
     live,
     nudged,
+    flying,
     clockOffset,
     say,
   };

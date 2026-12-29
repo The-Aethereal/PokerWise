@@ -41,7 +41,7 @@ export function ReplayPage({ game, entry }: { game: string; entry: number }) {
   if (!hands) return <p role="status">{t("loading")}</p>;
 
   const hand = hands[index]!;
-  const names: Record<string, PlayerName> = Object.fromEntries(hand.seats.map((s) => [s.id, data?.names[s.id] ?? { realName: "", nickname: null }]));
+  const names: Record<string, PlayerName> = Object.fromEntries(hand.seats.map((s) => [s.id, data?.names[s.id] ?? { realName: "", nickname: null, avatar: 0 }]));
   const frames = framesOf(hand, names);
   const frame = frames[Math.min(at, frames.length - 1)]!;
   const mine = ownCards(game, hand.number);

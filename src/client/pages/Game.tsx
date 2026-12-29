@@ -8,6 +8,8 @@ import { Betting } from "../game/Betting";
 import { ChatSheet, ChatToast } from "../game/Chat";
 import { FairMark, FairSheet, PeekCards } from "../game/Dealt";
 import { useFairPlay, type FairPlay } from "../game/fairPlay";
+import { ClockLine, ExtrasSheet, ThrowSheet } from "../game/Extras";
+import { useTableSounds } from "../game/feel";
 import { Felt } from "../game/Felt";
 import { OwnPanel, useNudge } from "../game/Own";
 import { InviteSheet, OwnPlayersSheet } from "../game/OwnSheets";
@@ -20,11 +22,11 @@ import { HelpSheet } from "../learn/Help";
 import { Sheet } from "../Sheet";
 import { BRAND, Shell } from "../Shell";
 
-type Item = "invite" | "players" | "blinds" | "pause" | "log" | "chat" | "end";
-type Open = "menu" | "fair" | "help" | Item | { rebuy: string } | null;
-const ONE_PHONE_MENU: Item[] = ["players", "blinds", "log", "end"];
-const OWN_MENU: Item[] = ["invite", "players", "chat", "log"];
-const HOST_MENU: Item[] = ["invite", "players", "chat", "blinds", "pause", "log", "end"];
+type Item = "invite" | "extras" | "players" | "blinds" | "pause" | "log" | "chat" | "end";
+type Open = "menu" | "fair" | "help" | Item | { rebuy: string } | { throwAt: string } | null;
+const ONE_PHONE_MENU: Item[] = ["players", "extras", "blinds", "log", "end"];
+const OWN_MENU: Item[] = ["invite", "players", "extras", "chat", "log"];
+const HOST_MENU: Item[] = ["invite", "players", "extras", "chat", "blinds", "pause", "log", "end"];
 
 export function Game({ id, me }: { id: string; me: Me }) {
   const t = useText();
@@ -34,6 +36,7 @@ export function Game({ id, me }: { id: string; me: Me }) {
   const play = useFairPlay(control, me.id);
   useScreenAwake(running && (own || control.game.operatorId === me.id));
   useNudge(control);
+  useTableSounds(control?.game ?? null, me.id);
   useEffect(() => {
     document.title = `${t("game.table")} · ${BRAND}`;
   }, [t]);
@@ -114,7 +117,7 @@ function Table({ control, me, own, play }: { control: GameControl; me: string; o
           <MenuIcon />
         </button>
       </header>
-      {peeking ? <PeekCards game={game} mine={play.mine} me={me} /> : <Felt game={game} {...(own ? { me } : {})} />}
+      {peeking ? <PeekCards game={game} mine={play.mine} me={me} /> : <Felt game={game} flying={control.flying} {...(own ? { me } : {})} {...(own && seated ? { onSeat: (throwAt: string) => setOpen({ throwAt }) } : {})} />}
       {own && !control.live ? (
         <p className="toast" role="status">
           {t("game.reconnecting")}
@@ -138,6 +141,7 @@ function Table({ control, me, own, play }: { control: GameControl; me: string; o
             {t("wait.nudged", { name: game.names[control.nudged.by]?.realName ?? "" })}
           </p>
         )}
+        {!own && <ClockLine control={control} />}
         {own ? (
           <OwnPanel control={control} me={me} play={play} onRebuy={() => setOpen({ rebuy: me })} />
         ) : !mine ? (
@@ -153,7 +157,7 @@ function Table({ control, me, own, play }: { control: GameControl; me: string; o
 
       {open === "menu" && (
         <Sheet title={t("game.menu")} onClose={close}>
-          {(!own ? ONE_PHONE_MENU : mine ? HOST_MENU : OWN_MENU).map((item) => (
+          {(!own ? ONE_PHONE_MENU : mine ? HOST_MENU : OWN_MENU).filter((item) => item !== "blinds" || !state.tournament).map((item) => (
             <button key={item} className="button quiet wide" type="button" onClick={() => choose(item)}>
               {t(item === "pause" && game.paused ? "pause.resume" : `menu.${item}`)}
             </button>
@@ -169,7 +173,9 @@ function Table({ control, me, own, play }: { control: GameControl; me: string; o
       {open === "blinds" && <BlindsSheet control={control} onClose={close} />}
       {open === "log" && <LogSheet control={control} onClose={close} />}
       {open === "end" && <EndSheet control={control} onClose={close} />}
-      {open !== null && typeof open === "object" && <RebuySheet control={control} player={open.rebuy} onClose={close} />}
+      {open === "extras" && <ExtrasSheet control={control} onClose={close} />}
+      {open !== null && typeof open === "object" && "throwAt" in open && <ThrowSheet control={control} at={open.throwAt} onClose={close} />}
+      {open !== null && typeof open === "object" && "rebuy" in open && <RebuySheet control={control} player={open.rebuy} onClose={close} />}
     </div>
   );
 }

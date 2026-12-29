@@ -56,7 +56,7 @@ function Start() {
       <h2>{t("admin.start")}</h2>
       <p>{t("admin.startBody")}</p>
       <label htmlFor="semester">{t("admin.name")}</label>
-      <input id="semester" value={name} maxLength={SEMESTER_NAME_MAX} autoComplete="off" onChange={(e) => setName(e.target.value)} />
+      <input id="semester" placeholder={t("admin.nameExample")} value={name} maxLength={SEMESTER_NAME_MAX} autoComplete="off" onChange={(e) => setName(e.target.value)} />
       <p className="help">{t("admin.nameHelp")}</p>
       <button className="button" type="submit" aria-disabled={busy}>
         {t("admin.startNow")}
