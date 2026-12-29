@@ -112,7 +112,7 @@ const hurry = async () => {
 };
 
 async function open(letters: string, mode: TableMode = "online", extra: object = {}) {
-  ({ id } = (await call(letters[0]!, "/games", { mode, players: [letters[0]], firstDealer: letters[0], buyIn: 500, blinds: { smallBlind: 10, bigBlind: 20, ante: 0 }, place: "", tournament: null, straddles: false, twice: false, ...extra })).game);
+  ({ id } = (await call(letters[0]!, "/games", { mode, players: [letters[0]], firstDealer: letters[0], buyIn: 500, blinds: { smallBlind: 10, bigBlind: 20, ante: 0 }, place: "", tournament: null, straddles: false, twice: false, voice: false, ...extra })).game);
   for (const [i, who] of [...letters].entries()) {
     phones.set(who, new Device(who));
     await phone(who).open();

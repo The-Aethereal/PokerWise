@@ -16,7 +16,9 @@ const MODES = [
 export function OpenTable({ me }: { me: Me }) {
   const t = useText();
   const [, go] = useLocation();
-  const mode = MODES.find((m) => m.mode === new URLSearchParams(useSearch()).get("mode")) ?? MODES[0];
+  const asked = new URLSearchParams(useSearch());
+  const mode = MODES.find((m) => m.mode === asked.get("mode")) ?? MODES[0];
+  const voice = mode.mode === "online" && asked.get("voice") !== "off";
   const [draft, setDraft] = useState(FIRST_CHIPS);
   const [problem, setProblem] = useState<TextKey | null>(null);
   const [busy, setBusy] = useState(false);
@@ -28,7 +30,7 @@ export function OpenTable({ me }: { me: Me }) {
     setBusy(true);
     setProblem(null);
     try {
-      const game = await startGame({ mode: mode.mode, players: [me.id], firstDealer: me.id, ...chips });
+      const game = await startGame({ mode: mode.mode, players: [me.id], firstDealer: me.id, voice, ...chips });
       go(`/game/${game.id}`, { replace: true });
     } catch (error) {
       setProblem(problemText(error));

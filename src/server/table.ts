@@ -7,8 +7,8 @@ import { blindsAt } from "../engine/tournament";
 import { record, undo, type Recorded } from "../engine/history";
 import { RuleError, type Blinds, type Command, type GameState, type Street } from "../engine/types";
 import { CHAT_MAX, dealsCards, WAIT } from "../shared/config";
-import { SealMessage } from "../shared/games";
-import type { ChatMessage, CommandBody, GameProblem, HandRecord, LiveMessage, LogEntry, LogEvent, Offer, OfferKind, PlayerName, TableCommand, TableMode, TableView, Vote, VoteKind } from "../shared/games";
+import { SealMessage, VoiceMessage } from "../shared/games";
+import type { ChatMessage, CommandBody, GameProblem, HandRecord, LiveMessage, LogEntry, LogEvent, Offer, OfferKind, PlayerName, TableCommand, TableMode, TableView, VoiceMember, Vote, VoteKind } from "../shared/games";
 import { cleanText } from "../shared/nickname";
 import { tallyHand, type Tallies } from "../stats/tally";
 import { dealCards, isProven, sealDecks, sha256, type Dealt, type Sealed } from "./dealer";
@@ -37,6 +37,7 @@ interface Saved extends Recorded {
   /** The last hands, still open to undo. Older ones are filed in D1. */
   hands: HandLog[];
   offer: Offer | null;
+  voice: boolean;
   /** Ask about running it twice whenever players are all-in. */
   asksTwice: boolean;
   clock: Clock | null;
@@ -95,6 +96,7 @@ export interface NewTable extends NewGame {
   names: Record<string, PlayerName>;
   minutes: number;
   asksTwice: boolean;
+  voice: boolean;
 }
 
 export type CommandResult = { ok: true; view: TableView; removed: string | null } | { ok: false; problem: GameProblem; view: TableView; removed: null };
@@ -133,7 +135,7 @@ export class Table extends DurableObject<PokerWiseEnv> {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
 
-  start({ mode, code, names, minutes, asksTwice, ...game }: NewTable, by: string): { ok: true } | { ok: false; problem: GameProblem } {
+  start({ mode, code, names, minutes, asksTwice, voice, ...game }: NewTable, by: string): { ok: true } | { ok: false; problem: GameProblem } {
     if (this.ctx.storage.kv.get("game")) throw new Error("this table already has a game");
     try {
       const now = Date.now();
@@ -161,6 +163,7 @@ export class Table extends DurableObject<PokerWiseEnv> {
         tallies: {},
         offer: null,
         asksTwice,
+        voice: voice && mode === "online",
         clock: game.tournament ? { minutes, start: game.blinds, banked: 0, since: null } : null,
         rabbitUntil: null,
       };
@@ -253,17 +256,21 @@ export class Table extends DurableObject<PokerWiseEnv> {
       }
       this.save(saved, player, events);
     }
+    if (saved.voice) this.showVoice();
     send(server, { type: "chat", messages: this.chat() });
     send(server, { type: "game", game: this.viewFor(saved, player) });
     await this.afterChange();
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  /** The only things a phone says over the live connection: its part in the shuffle. */
+  /** What a phone says over the live connection: its part in the shuffle, and how to reach it for voice chat. */
   override async webSocketMessage(socket: WebSocket, text: string | ArrayBuffer): Promise<void> {
     const { player } = attachmentOf(socket);
-    if (player === null || typeof text !== "string" || text.length > 500) return;
-    const message = SealMessage.safeParse(parseJSON(text));
+    if (player === null || typeof text !== "string" || text.length > 16_000) return;
+    const said = parseJSON(text);
+    const voice = VoiceMessage.safeParse(said);
+    if (voice.success) return this.passOnVoice(socket, player, voice.data);
+    const message = SealMessage.safeParse(said);
     const saved = this.load();
     const { seal } = saved;
     if (!message.success || !seal || seal.handId !== message.data.handId || !seal.asked.includes(player)) return;
@@ -276,6 +283,33 @@ export class Table extends DurableObject<PokerWiseEnv> {
     const moved = this.continueDeal(saved, events, false);
     this.save(saved, saved.host, events);
     if (moved) await this.afterChange();
+  }
+
+  /** Who is in voice chat is only remembered on their connection, so it ends when that does. */
+  private passOnVoice(socket: WebSocket, player: string, message: VoiceMessage): void {
+    const saved = this.load();
+    if (!saved.voice || !isSeated(saved, player) || saved.state.phase === "ended") return;
+    if (message.type === "voice") {
+      socket.serializeAttachment({ ...attachmentOf(socket), at: Date.now(), voice: message.on ? { muted: message.muted } : null });
+      this.showVoice();
+      return;
+    }
+    if (!attachmentOf(socket).voice) return;
+    try {
+      this.slowDown(player, "voice", 300);
+    } catch {
+      return;
+    }
+    for (const other of this.ctx.getWebSockets(message.to)) if (attachmentOf(other).voice) send(other, { type: "voiceSignal", from: player, signal: message.signal });
+  }
+
+  private showVoice(except?: WebSocket): void {
+    const members = new Map<string, VoiceMember>();
+    for (const socket of this.ctx.getWebSockets()) {
+      const { player, voice } = attachmentOf(socket);
+      if (socket !== except && player !== null && voice) members.set(player, { id: player, muted: voice.muted });
+    }
+    for (const socket of this.ctx.getWebSockets()) if (attachmentOf(socket).player !== null) send(socket, { type: "voice", members: [...members.values()] });
   }
 
   override async webSocketClose(socket: WebSocket): Promise<void> {
@@ -326,8 +360,9 @@ export class Table extends DurableObject<PokerWiseEnv> {
   }
 
   private async lost(socket: WebSocket): Promise<void> {
-    const { player } = attachmentOf(socket);
+    const { player, voice } = attachmentOf(socket);
     if (player === null) return;
+    if (voice) this.showVoice(socket);
     const saved = this.load();
     if (!isLive(saved.mode) || !isSeated(saved, player) || saved.gone[player] !== undefined || this.isHere(player, socket)) return;
     saved.gone[player] = this.lastHeard(socket);
@@ -951,6 +986,7 @@ export class Table extends DurableObject<PokerWiseEnv> {
       vote: s.vote,
       chosen: Object.keys(s.claims),
       disagreed: s.disagreed,
+      voice: s.voice,
       offer: s.offer,
       clock: s.clock && {
         level: levelOf(s.clock) + 1,
@@ -975,7 +1011,7 @@ export class Table extends DurableObject<PokerWiseEnv> {
     return this.ctx.storage.sql.exec<{ seq: number; at: number; by: string; text: string }>("SELECT seq, at, by, text FROM chat ORDER BY seq").toArray();
   }
 
-  private slowDown(player: string, what: "chat" | "move" | "nudged" | "thrown", most: number): void {
+  private slowDown(player: string, what: "chat" | "move" | "nudged" | "thrown" | "voice", most: number): void {
     const key = `${what} ${player}`;
     const now = Date.now();
     const recent = (this.recent.get(key) ?? []).filter((at) => now - at < 10_000);
@@ -987,7 +1023,7 @@ export class Table extends DurableObject<PokerWiseEnv> {
     const saved = this.ctx.storage.kv.get<Saved>("game");
     if (!saved) throw new Error("this table has no game");
     // Games started before live tables existed lack the newer fields.
-    const older = { mode: "real-cards-one-phone" as const, code: null, host: "", names: {}, turn: saved.version, turnSince: saved.startedAt, gone: {}, paused: false, vote: null, claims: {}, disagreed: false, seal: null, cards: null, runOutAt: null, hands: [], tallies: {}, offer: null, asksTwice: false, clock: null, rabbitUntil: null };
+    const older = { mode: "real-cards-one-phone" as const, code: null, host: "", names: {}, turn: saved.version, turnSince: saved.startedAt, gone: {}, paused: false, vote: null, claims: {}, disagreed: false, seal: null, cards: null, runOutAt: null, hands: [], tallies: {}, offer: null, asksTwice: false, voice: false, clock: null, rabbitUntil: null };
     const state: GameState = { ...saved.state, extras: saved.state.extras ?? { straddles: false, straddler: null, bomb: 0, bounty: 0 }, tournament: saved.state.tournament ?? null };
     return { ...older, ...saved, state };
   }
@@ -1018,7 +1054,7 @@ function send(socket: WebSocket, message: LiveMessage): void {
 
 const levelOf = ({ minutes, banked, since }: Clock) => Math.floor((banked + (since === null ? 0 : Date.now() - since)) / (minutes * 60_000));
 const isLive = (mode: TableMode) => mode !== "real-cards-one-phone";
-const attachmentOf = (socket: WebSocket) => socket.deserializeAttachment() as { player: string | null; at: number };
+const attachmentOf = (socket: WebSocket) => socket.deserializeAttachment() as { player: string | null; at: number; voice?: { muted: boolean } | null };
 
 function parseJSON(text: string): unknown {
   try {

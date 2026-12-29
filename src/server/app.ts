@@ -186,6 +186,13 @@ export function createApp(fetcher: Fetch = (url, init) => fetch(url, init)): Hon
     if (!isOwnSocket(c)) return c.json({ error: "wrong_origin" }, 403);
     return (await connectScreen(c.env, c.req.param("token"), c.req.raw)) ?? missing(c);
   });
+  app.get("/api/voice", (c) =>
+    signedIn(c, async () => {
+      const { TURN_URL: urls, TURN_USERNAME: username, TURN_CREDENTIAL: credential } = c.env;
+      const relay = urls && username && credential ? [{ urls, username, credential }] : [];
+      return c.json({ iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }, { urls: "stun:stun.l.google.com:19302" }, ...relay] });
+    }),
+  );
   app.get("/api/games/:id/log", (c) =>
     signedIn(c, async (me) => {
       const entries = await readLog(c.env, me, c.req.param("id"));

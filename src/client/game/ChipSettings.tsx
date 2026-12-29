@@ -20,7 +20,7 @@ export interface ChipDraft {
 
 export const FIRST_CHIPS: ChipDraft = { buyIn: "500", small: "10", big: "20", ante: "0", place: "", tournament: false, minutes: "10", rebuys: false, straddles: false, twice: false };
 
-type Settings = Omit<NewGameBody, "mode" | "players" | "firstDealer">;
+type Settings = Omit<NewGameBody, "mode" | "players" | "firstDealer" | "voice">;
 
 /** The amounts as numbers, or what is wrong with them. */
 export function readChips(draft: ChipDraft): Settings | TextKey {

@@ -49,7 +49,7 @@ export function RowsEditor({ rows, onChange, rebuy, removable }: Props) {
             <input inputMode="numeric" autoComplete="off" aria-label={t("record.finalFor", { name: r.name })} value={r.final} onChange={(e) => set(r.id, { final: digits(e.target.value) })} />
           </label>
           {rebuy !== undefined && (
-            <button className="button quiet" type="button" aria-label={t("players.rebuyFor", { name: r.name })} onClick={() => set(r.id, { bought: String(Number(r.bought) + rebuy) })}>
+            <button className="button quiet" type="button" aria-label={t("record.rebuyFor", { name: r.name, amount: rebuy })} onClick={() => set(r.id, { bought: String(Number(r.bought) + rebuy) })}>
               {t("record.rebuy", { amount: rebuy })}
             </button>
           )}

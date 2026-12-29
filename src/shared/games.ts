@@ -26,6 +26,8 @@ export const NewGameBody = z.strictObject({
   straddles: z.boolean(),
   /** Ask about running it twice whenever players are all-in. */
   twice: z.boolean(),
+  /** Online only. Off when everyone sits in one room, where it would only echo. */
+  voice: z.boolean(),
 });
 export type NewGameBody = z.infer<typeof NewGameBody>;
 
@@ -76,6 +78,21 @@ export type CommandBody = z.infer<typeof CommandBody>;
 /** What a phone sends over the live connection while a hand is being dealt. */
 export const SealMessage = z.strictObject({ type: z.enum(["commit", "reveal"]), handId: z.uuid(), value: hex(64) });
 export type SealMessage = z.infer<typeof SealMessage>;
+
+const description = z.strictObject({ type: z.enum(["offer", "answer"]), sdp: z.string().max(12_000) });
+const candidate = z.strictObject({ candidate: z.string().max(1000), sdpMid: z.string().max(50).nullable(), sdpMLineIndex: z.int().min(0).max(50).nullable(), usernameFragment: z.string().max(300).nullable() });
+/** Passed on between two browsers that want to talk directly. The table does not look inside. */
+export const VoiceMessage = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("voice"), on: z.boolean(), muted: z.boolean() }),
+  z.strictObject({ type: z.literal("voiceSignal"), to: id, signal: z.strictObject({ description: description.optional(), candidate: candidate.optional() }) }),
+]);
+export type VoiceMessage = z.infer<typeof VoiceMessage>;
+export type VoiceSignal = Extract<VoiceMessage, { type: "voiceSignal" }>["signal"];
+
+export interface VoiceMember {
+  id: string;
+  muted: boolean;
+}
 
 export type VoteKind = "absent" | "kick" | "leave" | "bounty";
 export type OfferKind = "bomb" | "bounty" | "twice";
@@ -183,6 +200,8 @@ export interface TableView {
   gone: Record<string, number>;
   paused: boolean;
   vote: Vote | null;
+  /** Voice chat is possible at this table. */
+  voice: boolean;
   offer: Offer | null;
   clock: ClockView | null;
   /** Cards that would have come can still be turned over. */
@@ -210,7 +229,7 @@ export interface ChatMessage {
 }
 
 /** What a table sends to the phones watching it. */
-export type LiveMessage = { type: "game"; game: TableView } | { type: "chat"; messages: ChatMessage[] } | { type: "nudge"; by: string } | { type: "throw"; by: string; at: string; what: Throw };
+export type LiveMessage = { type: "game"; game: TableView } | { type: "chat"; messages: ChatMessage[] } | { type: "nudge"; by: string } | { type: "throw"; by: string; at: string; what: Throw } | { type: "voice"; members: VoiceMember[] } | { type: "voiceSignal"; from: string; signal: VoiceSignal };
 
 /** One finished hand, as kept for later. Only cards that everyone saw. */
 export interface HandRecord {

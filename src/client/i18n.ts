@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { useScript } from "./fonts";
 import { DEFAULT_LANGUAGE } from "../shared/config";
 import english from "./languages/en.json";
 
@@ -22,6 +23,7 @@ export async function setLanguage(code: string): Promise<void> {
   current = load ? await load() : english;
   currentCode = load ? code : DEFAULT_LANGUAGE;
   document.documentElement.lang = currentCode;
+  await useScript(currentCode);
   for (const tell of listeners) tell();
 }
 

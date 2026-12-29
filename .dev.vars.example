@@ -3,3 +3,7 @@ GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 # Player ID of the first admin, copied from their You page.
 ADMIN_ID=
+# Optional relay for voice chat.
+TURN_URL=
+TURN_USERNAME=
+TURN_CREDENTIAL=

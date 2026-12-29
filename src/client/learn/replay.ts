@@ -37,7 +37,7 @@ export function framesOf(hand: HandRecord, names: Record<string, PlayerName>): F
   const frames: Frame[] = [];
   let waiting: LogEvent[] = [];
   const picture = () => {
-    const view = structuredClone({ mode: hand.mode, code: null, version: 0, turn: 0, startedAt: hand.at, state, undoSteps: 0, operatorId: "", turnSince: 0, gone: {}, paused: false, vote: null, chosen: [], disagreed: false, offer: null, clock: null, mayRabbit: false, seal: null, cards, now: hand.at, id: "" });
+    const view = structuredClone({ mode: hand.mode, code: null, version: 0, turn: 0, startedAt: hand.at, state, undoSteps: 0, operatorId: "", turnSince: 0, gone: {}, paused: false, vote: null, chosen: [], disagreed: false, voice: false, offer: null, clock: null, mayRabbit: false, seal: null, cards, now: hand.at, id: "" });
     frames.push({ view: { ...view, names }, events: waiting });
     waiting = [];
   };

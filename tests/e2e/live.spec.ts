@@ -97,7 +97,7 @@ test("six phones finish a game while some refresh, vanish and return, with nothi
   await act("Call");
   await act("Call");
   await phones[5]!.goto(`/game/${id}`); // back in the middle of the hand
-  await expect(phones[5]!.locator(".plate", { hasText: "Test Bina" })).toContainText("480");
+  await expect(phones[5]!.locator(".plate", { hasText: "You" })).toContainText("480");
   await act("Check"); // Yash, the big blind
   await expect(phones[5]!.getByText("Deal 3 cards face up")).toBeVisible();
 
@@ -138,7 +138,7 @@ test("six phones finish a game while some refresh, vanish and return, with nothi
   const watcher = await newPhone();
   await signInAs(watcher, FIRST + 6);
   await watcher.goto(`/join/${code}`);
-  await expect(watcher.getByText("You’re watching.")).toBeVisible();
+  await expect(watcher.getByText("You’re watching, and not seated yet.")).toBeVisible();
   await wasim.getByRole("button", { name: "Chat", exact: true }).click();
   await wasim.getByLabel("Your message").fill("Well played!");
   await tap(wasim, "Send");

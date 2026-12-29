@@ -79,7 +79,7 @@
   "you.theme": "Theme",
   "you.themeHelp": "Only changes what you see.",
   "you.language": "Language",
-  "you.languageHelp": "More languages are on the way.",
+  "you.languageHelp": "Other languages were translated by machine and still need a native reader’s check.",
   "you.signOut": "Sign out",
   "you.about": "About this site",
   "you.source": "Read the code on GitHub",
@@ -122,6 +122,7 @@
   "privacy.back": "Back to PokerWise",
   "privacy.stored.cards": "Cards the app deals: hidden cards are never written to a log and are deleted when the hand ends. Finished hands are kept with only the cards everyone saw.",
   "privacy.stored.stats": "How you play, counted from your hands: how often you join, raise, bet and call. Only you see it unless you share it, apart from the awards everyone sees after a game.",
+  "privacy.stored.voice": "Voice chat goes directly between the devices of those who join. It is never recorded and doesn’t pass through PokerWise. The other devices in it can see your internet address, as in any direct call.",
 
   "theme.emerald": "Midnight emerald",
   "theme.velvet": "Royal velvet",
@@ -573,6 +574,7 @@
   "record.final": "Final stack",
   "record.finalFor": "Final stack of {name}",
   "record.rebuy": "Rebuy +{amount}",
+  "record.rebuyFor": "Rebuy +{amount} for {name}",
   "record.add": "Add a player",
   "record.addNow": "Add them",
   "record.matches": "Every chip is accounted for.",
@@ -1101,5 +1103,19 @@
   "avatar.robot": "Robot",
   "avatar.ghost": "Ghost",
   "avatar.octopus": "Octopus",
-  "avatar.lion": "Lion"
+  "avatar.lion": "Lion",
+
+  "voice.join": "Join voice chat",
+  "voice.joinOthers": "Join voice chat (in it now: {count})",
+  "voice.starting": "Asking for the microphone…",
+  "voice.leave": "Leave voice",
+  "voice.mute": "Mute me",
+  "voice.unmute": "Let them hear me",
+  "voice.alone": "You’re in voice chat. Nobody else is yet.",
+  "voice.with": "In voice chat: {names}",
+  "voice.mutedName": "{name} (muted)",
+  "voice.openName": "{name}",
+  "voice.no_microphone": "There’s no microphone to use, or your browser didn’t allow it. You can still play and chat in writing.",
+  "voice.failed": "Voice chat didn’t start. Check your connection and try again.",
+  "voice.unreachable": "No voice connection with {names}. Some networks, such as campus or office Wi-Fi, block direct calls. Try mobile data; the game itself isn’t affected."
 }

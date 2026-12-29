@@ -39,7 +39,8 @@ export function NewGame() {
     );
   }
   if ("mode" in step) {
-    const start = READY_MODES[step.mode];
+    // In one room, voice chat would only echo.
+    const start = READY_MODES[step.mode] + (step.mode === "online" && answers.place === "together" ? "&voice=off" : "");
     if (answers.have !== "chips") return <Redirect to={start} replace />;
     return (
       <>

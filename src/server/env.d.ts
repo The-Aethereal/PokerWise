@@ -4,6 +4,10 @@ interface PokerWiseEnv {
   TABLES: DurableObjectNamespace<import("./table").Table>;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
+  /** Optional relay for voice chat, for networks that block direct connections. */
+  TURN_URL?: string;
+  TURN_USERNAME?: string;
+  TURN_CREDENTIAL?: string;
   /** Player ID of the first admin, as shown on their You page. Never an email address: those are easy to guess. */
   ADMIN_ID?: string;
 }

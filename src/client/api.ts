@@ -40,6 +40,7 @@ export const linkScreen = async (token: string) => (await call<{ id: string }>(`
 export const loadHands = async (id: string) => (await call<{ hands: HandRecord[] }>(`/api/games/${id}/hands`)).hands;
 export const loadSummary = (id: string) => call<GameSummary>(`/api/games/${id}/summary`);
 export const loadStats = (player: string) => call<PlayerStats>(`/api/players/${encodeURIComponent(player)}/stats`);
+export const loadVoice = async () => (await call<{ iceServers: RTCIceServer[] }>("/api/voice")).iceServers;
 export const loadGame = async (id: string) => (await call<{ game: GameView }>(`/api/games/${id}`)).game;
 export const loadLog = async (id: string) => (await call<{ entries: LogEntry[] }>(`/api/games/${id}/log`)).entries;
 export const startGame = async (body: NewGameBody) => (await call<{ game: GameView }>("/api/games", "POST", body)).game;

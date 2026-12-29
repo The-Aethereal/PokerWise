@@ -4,7 +4,7 @@ import { useText, type TextKey } from "../i18n";
 import { BRAND, Wordmark } from "../Shell";
 
 const SECTIONS: { title: TextKey; body: TextKey[] }[] = [
-  { title: "privacy.stored.title", body: ["privacy.stored.google", "privacy.stored.choices", "privacy.stored.games", "privacy.stored.cards", "privacy.stored.stats", "privacy.stored.times"] },
+  { title: "privacy.stored.title", body: ["privacy.stored.google", "privacy.stored.choices", "privacy.stored.games", "privacy.stored.cards", "privacy.stored.stats", "privacy.stored.voice", "privacy.stored.times"] },
   { title: "privacy.seen.title", body: ["privacy.seen.players", "privacy.seen.email", "privacy.seen.companies"] },
   { title: "privacy.browser.title", body: ["privacy.browser.cookies"] },
   { title: "privacy.logs.title", body: ["privacy.logs.body"] },

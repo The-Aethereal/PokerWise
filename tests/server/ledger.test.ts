@@ -43,7 +43,7 @@ const net = async () => Object.fromEntries(balances((await ledger()).book.open!.
 it("only an admin can start a semester, and nothing can be recorded before one", async () => {
   await refused("B", { type: "startSemester", name: "Term one" }, "not_admin");
   await refused("A", record([row("A", 500, 600), row("B", 500, 400)]), "no_semester");
-  const game = { mode: "real-cards-one-phone", players: ["A", "B"], firstDealer: "A", buyIn: 500, blinds: { smallBlind: 10, bigBlind: 20, ante: 0 }, place: "", tournament: null, straddles: false, twice: false };
+  const game = { mode: "real-cards-one-phone", players: ["A", "B"], firstDealer: "A", buyIn: 500, blinds: { smallBlind: 10, bigBlind: 20, ante: 0 }, place: "", tournament: null, straddles: false, twice: false, voice: false };
   expect(await call("A", "/games", game)).toMatchObject({ status: 409, error: "no_semester" });
   await refused("A", { type: "startSemester", name: " \u202e " }, "bad_text");
   expect((await act("A", { type: "startSemester", name: " Term  one " })).status).toBe(200);
@@ -75,7 +75,7 @@ it("records a game typed in by hand, once, and only when it adds up to zero", as
 
 it("records a finished table by itself", async () => {
   const blinds = { smallBlind: 10, bigBlind: 20, ante: 0 };
-  let { game } = await call("D", "/games", { mode: "real-cards-one-phone", players: ["D", "E"], firstDealer: "D", buyIn: 500, blinds, place: "Common room", tournament: null, straddles: false, twice: false });
+  let { game } = await call("D", "/games", { mode: "real-cards-one-phone", players: ["D", "E"], firstDealer: "D", buyIn: 500, blinds, place: "Common room", tournament: null, straddles: false, twice: false, voice: false });
   const send = async (command: TableCommand) => ({ game } = await call("D", `/games/${game.id}/commands`, { id: crypto.randomUUID(), turn: game.turn, command }));
   await send({ type: "deal" });
   await send({ type: "fold", player: "D" });
@@ -184,7 +184,7 @@ it("closes a semester for good, and the next one starts at zero", async () => {
 it("keeps a finished table until there is a semester to put it in", async () => {
   // As if the game had been running since before the ledger existed.
   await act("A", { type: "startSemester", name: "Term three" });
-  let { game } = await call("D", "/games", { mode: "real-cards-one-phone", players: ["D", "E"], firstDealer: "D", buyIn: 500, blinds: { smallBlind: 10, bigBlind: 20, ante: 0 }, place: "", tournament: null, straddles: false, twice: false });
+  let { game } = await call("D", "/games", { mode: "real-cards-one-phone", players: ["D", "E"], firstDealer: "D", buyIn: 500, blinds: { smallBlind: 10, bigBlind: 20, ante: 0 }, place: "", tournament: null, straddles: false, twice: false, voice: false });
   for (const command of [{ type: "deal" }, { type: "fold", player: "D" }] as TableCommand[]) {
     ({ game } = await call("D", `/games/${game.id}/commands`, { id: crypto.randomUUID(), turn: game.turn, command }));
   }

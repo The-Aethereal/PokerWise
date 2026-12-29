@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Game } from "../../ledger/book";
 import { fingerprint } from "../../ledger/chain";
+import { scriptFamily } from "../fonts";
 import { download } from "../download";
 import { chips, signed, useText, type TextKey } from "../i18n";
 import { BRAND } from "../Shell";
@@ -10,8 +11,12 @@ import { gameTitle } from "./titles";
 
 const WIDTH = 1080;
 const ROW = 92;
-const DISPLAY = '"Young Serif", Georgia, serif';
-const BODY = '"Instrument Sans Variable", system-ui, sans-serif';
+/** With the letters of the chosen language, if our fonts lack them. */
+const fonts = () => {
+  const script = scriptFamily();
+  const more = script ? `, ${script}` : "";
+  return { display: `"Young Serif"${more}, Georgia, serif`, body: `"Instrument Sans Variable"${more}, system-ui, sans-serif` };
+};
 
 /** The result as a picture. Once it is in the group chat, its code is a copy nobody here can change. */
 export function ShareImage({ game, semester, hash }: { game: Game; semester: string; hash: string }) {
@@ -27,7 +32,9 @@ export function ShareImage({ game, semester, hash }: { game: Game; semester: str
     let current = true;
     const paint = async () => {
       // Canvas text does not wait for fonts by itself.
-      await Promise.all([`400 48px ${DISPLAY}`, `400 32px ${BODY}`, `700 32px ${BODY}`].map((f) => document.fonts.load(f))).catch(() => {});
+      const { display, body } = fonts();
+      const words = `${title}${t("net.player")}${t("net.bought")}${t("game.corrected")}`;
+      await Promise.all([`400 48px ${display}`, `400 32px ${body}`, `700 32px ${body}`].map((f) => document.fonts.load(f, words))).catch(() => {});
       if (!current || !canvas.current) return;
       draw(canvas.current, {
         title,
@@ -132,9 +139,10 @@ function draw(canvas: HTMLCanvasElement, p: Picture): void {
     c.fillText(shown, x, y);
     c.globalAlpha = 1;
   };
-  const display = `400 SIZE ${DISPLAY}`;
-  const plain = `450 SIZE ${BODY}`;
-  const bold = `700 SIZE ${BODY}`;
+  const family = fonts();
+  const display = `400 SIZE ${family.display}`;
+  const plain = `450 SIZE ${family.body}`;
+  const bold = `700 SIZE ${family.body}`;
 
   c.fillStyle = bg;
   c.fillRect(0, 0, WIDTH, canvas.height);

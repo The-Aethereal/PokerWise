@@ -89,8 +89,8 @@ export async function startGame(env: PokerWiseEnv, me: Me, body: NewGameBody): P
   const now = Date.now();
   const code = own ? newCode() : null;
   const table = tableFor(env, id);
-  const { mode, players, firstDealer, buyIn, blinds, tournament, straddles, twice } = body;
-  const started = await table.start({ mode, code, names, players, firstDealer, buyIn, blinds, straddles, asksTwice: twice, minutes: tournament?.minutes ?? 0, tournament: tournament && { rebuys: tournament.rebuys } }, me.id);
+  const { mode, players, firstDealer, buyIn, blinds, tournament, straddles, twice, voice } = body;
+  const started = await table.start({ mode, code, names, players, firstDealer, buyIn, blinds, straddles, asksTwice: twice, voice, minutes: tournament?.minutes ?? 0, tournament: tournament && { rebuys: tournament.rebuys } }, me.id);
   if (!started.ok) return started;
   try {
     await env.DB.batch([

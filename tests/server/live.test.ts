@@ -85,7 +85,7 @@ const events = async () => (await call("A", `/games/${id}/log`)).entries.flatMap
 
 async function open(letters: string) {
   phones = {};
-  const body = { mode: "real-cards-own-phones", players: [letters[0]], firstDealer: letters[0], buyIn: 500, blinds: { smallBlind: 10, bigBlind: 20, ante: 0 }, place: "", tournament: null, straddles: false, twice: false };
+  const body = { mode: "real-cards-own-phones", players: [letters[0]], firstDealer: letters[0], buyIn: 500, blinds: { smallBlind: 10, bigBlind: 20, ante: 0 }, place: "", tournament: null, straddles: false, twice: false, voice: false };
   ({ id } = (await call(letters[0]!, "/games", body)).game);
   for (const [i, who] of [...letters].entries()) {
     phones[who] = new Phone(who, id);
@@ -124,7 +124,7 @@ describe("joining", () => {
     expect((await send("A", { type: "join", player: "C", after: "A" })).error).toBe("not_host");
     expect((await call("C", "/games/current")).game).toBeNull(); // C kept no half seat
     expect((await send("B", { type: "join", player: "B", after: "A" })).error).toBe("already_seated");
-    expect((await call("B", "/games", { mode: "real-cards-own-phones", players: ["B"], firstDealer: "B", buyIn: 500, blinds: { smallBlind: 1, bigBlind: 2, ante: 0 }, place: "", tournament: null, straddles: false, twice: false })).error).toBe("already_playing");
+    expect((await call("B", "/games", { mode: "real-cards-own-phones", players: ["B"], firstDealer: "B", buyIn: 500, blinds: { smallBlind: 1, bigBlind: 2, ante: 0 }, place: "", tournament: null, straddles: false, twice: false, voice: false })).error).toBe("already_playing");
   });
 
   it("refuses live connections from other sites and from people not signed in", async () => {

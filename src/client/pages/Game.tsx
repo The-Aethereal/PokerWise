@@ -17,6 +17,8 @@ import { Results } from "../game/Results";
 import { BlindsSheet, EndSheet, LogSheet, PlayersSheet, RebuySheet } from "../game/Sheets";
 import { Showdown } from "../game/Showdown";
 import { useGame, useScreenAwake, type GameControl } from "../game/useGame";
+import { useVoice, type Voice } from "../game/voice";
+import { VoiceBar } from "../game/VoiceBar";
 import { useText } from "../i18n";
 import { HelpSheet } from "../learn/Help";
 import { Sheet } from "../Sheet";
@@ -34,6 +36,7 @@ export function Game({ id, me }: { id: string; me: Me }) {
   const running = control !== null && control.game.state.phase !== "ended";
   const own = control !== null && control.game.mode !== "real-cards-one-phone";
   const play = useFairPlay(control, me.id);
+  const voice = useVoice(control, me.id);
   useScreenAwake(running && (own || control.game.operatorId === me.id));
   useNudge(control);
   useTableSounds(control?.game ?? null, me.id);
@@ -66,10 +69,10 @@ export function Game({ id, me }: { id: string; me: Me }) {
       </Shell>
     );
   }
-  return <Table control={control} me={me.id} own={own} play={play} />;
+  return <Table control={control} me={me.id} own={own} play={play} voice={voice} />;
 }
 
-function Table({ control, me, own, play }: { control: GameControl; me: string; own: boolean; play: FairPlay }) {
+function Table({ control, me, own, play, voice }: { control: GameControl; me: string; own: boolean; play: FairPlay; voice: Voice }) {
   const t = useText();
   const [open, setOpen] = useState<Open>(null);
   const { game, busy, problem, retry, chat } = control;
@@ -142,6 +145,7 @@ function Table({ control, me, own, play }: { control: GameControl; me: string; o
           </p>
         )}
         {!own && <ClockLine control={control} />}
+        {game.voice && seated && <VoiceBar voice={voice} members={control.voice.members} game={game} />}
         {own ? (
           <OwnPanel control={control} me={me} play={play} onRebuy={() => setOpen({ rebuy: me })} />
         ) : !mine ? (

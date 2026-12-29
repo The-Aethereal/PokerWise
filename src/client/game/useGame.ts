@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { WAIT } from "../../shared/config";
-import type { ChatMessage, CommandBody, GameView, LiveMessage, SealMessage, TableCommand, TableView } from "../../shared/games";
+import type { ChatMessage, CommandBody, GameView, LiveMessage, SealMessage, TableCommand, TableView, VoiceMember, VoiceMessage, VoiceSignal } from "../../shared/games";
 import { ApiError, loadGame, sendCommand, takeOver } from "../api";
 import type { TextKey } from "../i18n";
 import type { Flying } from "./Extras";
@@ -23,8 +23,9 @@ export interface GameControl {
   flying: Flying[];
   /** Add this to the phone's clock to get the table's. */
   clockOffset: number;
-  /** Speaks over the live connection. Only for the shuffle. */
-  say: (message: SealMessage) => void;
+  /** Speaks over the live connection: the shuffle, and setting up voice chat. */
+  say: (message: SealMessage | VoiceMessage) => void;
+  voice: { members: VoiceMember[]; signals: (listen: (from: string, signal: VoiceSignal) => void) => () => void };
 }
 
 export function useGame(id: string): { control: GameControl | null; missing: boolean; failed: boolean; reload: () => void } {
@@ -65,11 +66,19 @@ export function useGame(id: string): { control: GameControl | null; missing: boo
   useEffect(() => setNudged(null), [turn]);
 
   const socket = useRef<WebSocket | null>(null);
-  const say = useCallback((message: SealMessage) => {
+  const [members, setMembers] = useState<VoiceMember[]>([]);
+  const listeners = useRef(new Set<(from: string, signal: VoiceSignal) => void>());
+  const signals = useCallback((listen: (from: string, signal: VoiceSignal) => void) => {
+    listeners.current.add(listen);
+    return () => void listeners.current.delete(listen);
+  }, []);
+  const say = useCallback((message: SealMessage | VoiceMessage) => {
     if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify(message));
   }, []);
   const live = useLive(game !== null && game.state.phase !== "ended" ? `/api/games/${id}/live` : null, (message) => {
     if (message.type === "game") take(message.game);
+    else if (message.type === "voice") setMembers(message.members);
+    else if (message.type === "voiceSignal") for (const listen of listeners.current) listen(message.from, message.signal);
     else if (message.type === "throw") {
       const key = Date.now() + Math.random();
       setFlying((old) => [...old.slice(-7), { ...message, key }]);
@@ -113,6 +122,7 @@ export function useGame(id: string): { control: GameControl | null; missing: boo
     flying,
     clockOffset,
     say,
+    voice: { members, signals },
   };
   return { control, missing, failed: failed && !game, reload };
 }

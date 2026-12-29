@@ -78,6 +78,7 @@ export function Practice() {
     vote: null,
     chosen: [],
     disagreed: false,
+    voice: false,
     offer: null,
     clock: null,
     mayRabbit: false,

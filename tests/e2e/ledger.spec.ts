@@ -51,7 +51,7 @@ test("two semesters from start to archive, with an objection, a correction and t
   await aarav.getByLabel("Place (optional)").fill("Common room");
   await addPlayer(aarav, "Test Bela");
   await addPlayer(aarav, "Test Chirag");
-  await button(aarav, "Rebuy for Test Bela").click();
+  await button(aarav, "Rebuy +500 for Test Bela").click();
   await aarav.getByLabel("Final stack of Test Aarav").fill("900");
   await aarav.reload(); // a half-finished form survives
   await aarav.getByLabel("Final stack of Test Bela").fill("850");

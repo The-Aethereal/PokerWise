@@ -50,3 +50,6 @@
   .plate-face { left: -16px; top: -18px; width: 44px; height: 44px; }
   .throws { inset: 34px 82px; }
 }
+.voice-bar { display: grid; gap: 6px; justify-items: start; }
+.voice-bar.on { padding: 10px 14px; border-radius: 16px; background: var(--bg); }
+.voice-bar .button { min-height: 44px; padding: 6px 18px; }

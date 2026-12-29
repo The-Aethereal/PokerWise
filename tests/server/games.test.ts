@@ -36,7 +36,7 @@ async function call(who: string, path: string, body?: unknown) {
   return { status: response.status, ...((await response.json()) as { game: GameView; error?: string; entries: LogEntry[]; members: unknown[] }) };
 }
 const id = (letter: string) => people[letter]!.id;
-const body = (letters: string, extra = {}) => ({ mode: "real-cards-one-phone", players: [...letters].map(id), firstDealer: id(letters[0]!), buyIn: 500, blinds: { smallBlind: 10, bigBlind: 20, ante: 0 }, place: "", tournament: null, straddles: false, twice: false, ...extra });
+const body = (letters: string, extra = {}) => ({ mode: "real-cards-one-phone", players: [...letters].map(id), firstDealer: id(letters[0]!), buyIn: 500, blinds: { smallBlind: 10, bigBlind: 20, ante: 0 }, place: "", tournament: null, straddles: false, twice: false, voice: false, ...extra });
 const start = async (who: string, letters: string) => (await call(who, "/games", body(letters))).game;
 const send = (who: string, game: GameView, command: TableCommand, key: string = crypto.randomUUID()) =>
   call(who, `/games/${game.id}/commands`, { id: key, turn: game.turn, command });
