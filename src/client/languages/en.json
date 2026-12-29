@@ -59,6 +59,7 @@
   "ledger.back": "Back to the ledger",
   "ledger.missing": "Nothing here",
   "ledger.missingBody": "This part of the ledger doesn’t exist, or isn’t open to you.",
+  "ledger.hidden": "The figures are hidden, because they can’t be trusted until the ledger checks out again.",
 
   "you.title": "You",
   "you.seat": "Your seat",
@@ -94,7 +95,7 @@
   "privacy.stored.games": "The games you play: who was at the table, every action, and the final chip counts. Results, objections, corrections and admin actions go into the ledger with the name you had at the time.",
   "privacy.stored.times": "When you first signed in, when you last did, and a scrambled code for each browser that is signed in.",
   "privacy.seen.title": "Who can see it",
-  "privacy.seen.players": "Every signed-in student can see your real name and nickname and read the whole ledger. A table and its action log can be opened only by the people in that game.",
+  "privacy.seen.players": "Every signed-in student can see your real name and nickname read the whole ledger, and see whether you’re at a table right now. A table and its action log can be opened only by the people in that game.",
   "privacy.seen.email": "Your email address is shown only to you. Suryansh, who runs the site, can open the database and could see everything listed on this page.",
   "privacy.seen.companies": "Google handles the sign-in, and Cloudflare runs the site and holds its database. Your details aren’t sold, used for adverts or given to anyone else.",
   "privacy.browser.title": "In your browser",
@@ -121,6 +122,8 @@
   "error.goHome": "Go to Play",
   "error.offline": "No answer from PokerWise. Check your connection and try again; nothing will count twice.",
   "error.general": "That didn’t work. The table shows how the game stands.",
+  "error.brokenTitle": "This page can’t be shown",
+  "error.brokenBody": "Something on it went wrong. The rest of PokerWise still works, so try another page or reload.",
 
   "loading": "Loading",
 
@@ -334,6 +337,7 @@
   "results.hands": "Hands played: {count}",
   "results.zero": "The net column adds up to exactly zero.",
   "results.done": "Done",
+  "results.waiting": "This isn’t in the ledger yet. If no semester is open, it’s added once one is and someone from this game opens PokerWise.",
   "results.ledger": "See it in the ledger",
 
   "watch.title": "{name}’s phone runs this game",
@@ -393,6 +397,8 @@
   "problem.no_change": "That wouldn’t change anything.",
   "problem.correction_waiting": "A correction for this game is already waiting.",
   "problem.not_affected": "This correction doesn’t need your answer.",
+  "problem.already_recorded": "That game is already in the ledger. Clear the form to record a new one, or propose a correction.",
+  "problem.too_many": "That’s a lot of entries for one day. Try again tomorrow.",
 
   "back": "Back",
 
@@ -438,7 +444,7 @@
   "object.send": "Raise the objection",
   "object.needReason": "Say in a few words what’s wrong.",
   "object.withdraw": "Take it back",
-  "object.next": "It stays until it’s taken back or a correction is agreed.",
+  "object.next": "It stays until whoever raised it takes it back or agrees to a correction.",
 
   "fix.open": "Propose a correction",
   "fix.help": "Enter the figures as they should have been. To take someone out, set both of their numbers to 0.",
@@ -450,9 +456,13 @@
   "fix.waitingBody": "{name} proposes it, “{reason}”. Everyone below has to agree by {date}, or it lapses.",
   "fix.agreed": "agreed",
   "fix.notYet": "not yet",
+  "fix.figures": "Bought {bought} → {newBought}, final {final} → {newFinal}",
   "fix.approve": "I agree",
   "fix.decline": "I don’t agree",
   "fix.withdraw": "Cancel the proposal",
+  "lapsed.declined": "{name} proposed a correction, “{reason}”, but {who} didn’t agree. Nothing changed.",
+  "lapsed.withdrawn": "{name} proposed a correction, “{reason}”, then cancelled it. Nothing changed.",
+  "lapsed.expired": "{name} proposed a correction, “{reason}”, but not everyone answered in time. Nothing changed.",
 
   "record.intro": "Play with your own cards and chips. Type in the numbers here, during the game or at the end.",
   "record.buyInHelp": "Used for each new player and each rebuy.",
@@ -462,6 +472,7 @@
   "record.finalFor": "Final stack of {name}",
   "record.rebuy": "Rebuy +{amount}",
   "record.add": "Add a player",
+  "record.addNow": "Add them",
   "record.matches": "Every chip is accounted for.",
   "record.tooMany": "The final stacks are {amount} more than the buy-ins. Count again before saving.",
   "record.tooFew": "The final stacks are {amount} less than the buy-ins. Count again before saving.",
@@ -469,6 +480,7 @@
   "record.needFinal": "Every player needs a final stack. Use 0 for no chips.",
   "record.needBought": "Every player needs a buy-in.",
   "record.save": "Save to the ledger",
+  "record.clear": "Clear and start over",
 
   "check.good": "All good",
   "check.goodBody": "Your browser recalculated all {count} entries. Every one is in place, unchanged and adds up to zero.",
@@ -478,6 +490,7 @@
   "check.rewritten": "Entry {number} is different from the one this browser saw earlier, so the history before it was rewritten. Tell the group, and compare with result images in your chat.",
   "check.when": "Checked {time}.",
   "check.again": "Check again",
+  "check.unreachable": "Couldn’t reach PokerWise, so nothing was checked just now. The result above is from the time shown.",
   "check.howTitle": "How this works",
   "check.how1": "Each entry gets a fingerprint made from its contents and the fingerprint before it. Change one old number and every fingerprint after it stops matching.",
   "check.how2": "Someone in control of the site could rebuild every fingerprint. So your browser remembers the newest one it has seen, and every shared image carries one too.",

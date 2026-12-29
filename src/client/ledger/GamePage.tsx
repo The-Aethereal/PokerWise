@@ -32,6 +32,8 @@ function Loaded({ data, game }: { data: LedgerData; game: Game }) {
   const wasIn = [...game.players, ...result.players].some((p) => p.id === me.id);
   const mayAct = wasIn && semester.closedAt === null;
   const proposal = data.proposals.find((p) => p.result === game.seq);
+  // The newest one that came to nothing, unless a correction has been agreed since.
+  const lapsed = data.lapsed.filter((p) => p.result === game.seq && p.at > (game.corrections.at(-1)?.at ?? 0)).sort((a, b) => b.at - a.at)[0];
   const objections = game.objections.filter((o) => o.open);
   const answered = game.objections.filter((o) => !o.open);
   const mine = objections.some((o) => o.by.id === me.id);
@@ -56,7 +58,10 @@ function Loaded({ data, game }: { data: LedgerData; game: Game }) {
           <p className="help">{t("object.next")}</p>
         </section>
       )}
-      {proposal && <Waiting proposal={proposal} />}
+      {proposal && <Waiting proposal={proposal} game={game} />}
+      {!proposal && lapsed && (
+        <p className="help">{t(`lapsed.${lapsed.outcome}`, { name: lapsed.by.name, reason: lapsed.reason, who: lapsed.declinedBy?.name ?? "" })}</p>
+      )}
       <section className="ledger-section" aria-label={t("results.title")}>
         <NetTable players={game.players} />
         <p className="help">
@@ -90,10 +95,10 @@ function Loaded({ data, game }: { data: LedgerData; game: Game }) {
           {answered.map((o) => (
             <p key={o.seq}>{t("game.pastObjection", { number: o.seq, name: o.by.name, reason: o.reason })}</p>
           ))}
-          {game.corrections.map((c) => (
+          {game.corrections.map((c, i) => (
             <div key={c.seq} className="correction">
               <p>{t("game.pastCorrection", { number: c.seq, name: c.by.name, date: showMoment(c.at), reason: c.reason })}</p>
-              <Changes changes={c.changes} />
+              <Changes changes={c.changes} before={game.corrections[i - 1]?.players ?? result.players} after={c.players} />
             </div>
           ))}
           {game.corrections.length > 0 && (
@@ -108,7 +113,7 @@ function Loaded({ data, game }: { data: LedgerData; game: Game }) {
   );
 }
 
-function Waiting({ proposal }: { proposal: Proposal }) {
+function Waiting({ proposal, game }: { proposal: Proposal; game: Game }) {
   const t = useText();
   const { me } = useLedger();
   const asked = proposal.changes.some((c) => c.id === me.id) && !proposal.approvals.includes(me.id);
@@ -116,7 +121,7 @@ function Waiting({ proposal }: { proposal: Proposal }) {
     <section className="notice calm" aria-labelledby="proposal">
       <h2 id="proposal">{t("fix.waiting")}</h2>
       <p>{t("fix.waitingBody", { name: proposal.by.name, reason: proposal.reason, date: showMoment(proposal.expiresAt) })}</p>
-      <Changes changes={proposal.changes} approvals={proposal.approvals} />
+      <Changes changes={proposal.changes} before={game.players} after={proposal.players} approvals={proposal.approvals} />
       <div className="button-row">
         {asked && <ActButton action={{ type: "answer", proposal: proposal.id, answer: "approve" }} text="fix.approve" strong />}
         {asked && <ActButton action={{ type: "answer", proposal: proposal.id, answer: "decline" }} text="fix.decline" />}

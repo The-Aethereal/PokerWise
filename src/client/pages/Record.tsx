@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
+import type { Me } from "../../shared/api";
 import { PLACE_MAX } from "../../shared/config";
 import { useText, type TextKey } from "../i18n";
 import { AddPerson, difference, DifferenceLine, RowsEditor, toInput, type EditRow } from "../ledger/RowsEditor";
@@ -35,6 +36,9 @@ function saveDraft(draft: Draft | null): void {
   }
 }
 
+const newDraft = (me: Me): Draft => ({ game: crypto.randomUUID(), buyIn: "500", place: "", rows: [{ id: me.id, name: me.realName, bought: "500", final: "" }] });
+const find = (data: LedgerData, game: string) => data.book.semesters.flatMap((s) => s.games).find((g) => g.result.game === game);
+
 export function Record() {
   return <WithLedger>{(data) => <Loaded data={data} />}</WithLedger>;
 }
@@ -44,17 +48,19 @@ function Loaded({ data }: { data: LedgerData }) {
   const { me, act } = useLedger();
   const [, go] = useLocation();
   const [draft, setDraft] = useState<Draft>(
-    () => savedDraft() ?? { game: crypto.randomUUID(), buyIn: "500", place: "", rows: [{ id: me.id, name: me.realName, bought: "500", final: "" }] },
+    () => {
+      const draft = savedDraft();
+      return draft && !find(data, draft.game) ? draft : newDraft(me); // never reuse a draft that was already saved
+    },
   );
   const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState(false);
   const [problem, setProblem] = useState<TextKey | null>(null);
-  useEffect(() => saveDraft(saved ? null : draft), [draft, saved]);
-
-  const recorded = data.book.open?.games.find((g) => g.result.game === draft.game);
+  // In the ledger means saved, even when the answer to "Save" was lost on the way.
+  const recorded = find(data, draft.game);
   useEffect(() => {
-    if (saved && recorded) go(`/ledger/game/${recorded.seq}`, { replace: true });
-  }, [saved, recorded, go]);
+    saveDraft(recorded ? null : draft);
+    if (recorded) go(`/ledger/game/${recorded.seq}`, { replace: true });
+  }, [draft, recorded, go]);
 
   if (!data.book.open) {
     return (
@@ -73,9 +79,7 @@ function Loaded({ data }: { data: LedgerData }) {
     if (rows.some((r) => Number(r.bought) === 0)) return setProblem("record.needBought");
     if (difference(rows) !== 0) return setProblem("problem.not_zero");
     setBusy(true);
-    const result = await act({ type: "record", game: draft.game, place: draft.place, players: toInput(rows) });
-    setProblem(result);
-    setSaved(result === null);
+    setProblem(await act({ type: "record", game: draft.game, place: draft.place, players: toInput(rows) }));
     setBusy(false);
   }
 
@@ -100,6 +104,9 @@ function Loaded({ data }: { data: LedgerData }) {
         <p className="status problem" role="alert">
           {problem && t(problem)}
         </p>
+        <button className="button quiet" type="button" onClick={() => setDraft(newDraft(me))}>
+          {t("record.clear")}
+        </button>
       </div>
     </>
   );

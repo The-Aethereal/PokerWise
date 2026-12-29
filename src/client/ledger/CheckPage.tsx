@@ -10,21 +10,26 @@ import { showMoment } from "./titles";
 
 export function CheckPage() {
   const t = useText();
-  const { reload } = useLedger();
-  const [checkedAt, setCheckedAt] = useState(Date.now);
+  const { reload, checked } = useLedger();
+  const [unreachable, setUnreachable] = useState(false);
   return (
     <WithLedger>
       {(data) => (
         <>
           <Back to="/ledger" />
           <h1>{t("ledger.check")}</h1>
-          <section className={data.check.ok ? "notice good" : "notice"} role="status">
-            <Verdict check={data.check} />
-            <p className="help">{t("check.when", { time: showMoment(checkedAt) })}</p>
-          </section>
-          <button className="button" type="button" onClick={() => void reload().then(() => setCheckedAt(Date.now()))}>
+          {checked?.result.ok && (
+            <section className="notice good" role="status">
+              <Verdict check={checked.result} />
+              <p className="help">{t("check.when", { time: showMoment(checked.at) })}</p>
+            </section>
+          )}
+          <button className="button" type="button" onClick={() => void reload().then((done) => setUnreachable(!done))}>
             {t("check.again")}
           </button>
+          <p className="status problem" role="alert">
+            {unreachable && t("check.unreachable")}
+          </p>
           <section className="ledger-section">
             <h2>{t("check.howTitle")}</h2>
             <p>{t("check.how1")}</p>
@@ -84,11 +89,11 @@ function Compare({ data }: { data: LedgerData }) {
 
 /** Shown on every page when something is wrong. */
 export function LedgerAlarm() {
-  const { data } = useLedger();
-  if (!data || data.check.ok) return null;
+  const { checked } = useLedger();
+  if (!checked || checked.result.ok) return null;
   return (
     <div className="notice alarm" role="alert">
-      <Verdict check={data.check} />
+      <Verdict check={checked.result} />
     </div>
   );
 }

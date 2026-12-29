@@ -16,8 +16,19 @@ export function Who({ person }: { person: Person }) {
 /** Shows the page once the ledger is here, or says why it is not. */
 export function WithLedger({ children }: { children: (data: LedgerData) => ReactNode }) {
   const t = useText();
-  const { data, failed, reload } = useLedger();
+  const { data, checked, failed, reload } = useLedger();
   if (data) return children(data);
+  if (checked) {
+    return (
+      <>
+        <h1>{t("ledger.title")}</h1>
+        <p>{t("ledger.hidden")}</p>
+        <button className="button" type="button" onClick={() => void reload()}>
+          {t("check.again")}
+        </button>
+      </>
+    );
+  }
   if (!failed) return <p role="status">{t("loading")}</p>;
   return (
     <>
@@ -90,17 +101,30 @@ export function NetTable({ players }: { players: Row[] }) {
   );
 }
 
-export function Changes({ changes, approvals }: { changes: Change[]; approvals?: string[] }) {
+interface ChangesProps {
+  changes: Change[];
+  before: Row[];
+  after: Row[];
+  approvals?: string[];
+}
+
+/** Every figure that changes, old and new, so nobody agrees to something they were not shown. */
+export function Changes({ changes, before, after, approvals }: ChangesProps) {
   const t = useText();
   return (
     <ul className="changes">
-      {changes.map((c) => (
-        <li key={c.id}>
-          <Who person={c} />
-          {approvals && <span className="help">{t(approvals.includes(c.id) ? "fix.agreed" : "fix.notYet")}</span>}
-          <Amount value={c.change} />
-        </li>
-      ))}
+      {changes.map((c) => {
+        const old = before.find((r) => r.id === c.id);
+        const now = after.find((r) => r.id === c.id)!;
+        return (
+          <li key={c.id}>
+            <Who person={c} />
+            {approvals && <span className="help">{t(approvals.includes(c.id) ? "fix.agreed" : "fix.notYet")}</span>}
+            <Amount value={c.change} />
+            <span className="help figures">{t("fix.figures", { bought: old?.boughtIn ?? 0, newBought: now.boughtIn, final: old?.stack ?? 0, newFinal: now.stack })}</span>
+          </li>
+        );
+      })}
     </ul>
   );
 }

@@ -13,6 +13,10 @@ const phoneFor = async (browser: Browser, player: number) => {
 };
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const link = (page: Page, name: string) => page.getByRole("link", { name, exact: true });
+async function addPlayer(page: Page, name: string) {
+  await page.getByLabel("Add a player").selectOption(name);
+  await button(page, "Add them").click();
+}
 /** Balances as shown on screen, which must add up to zero. */
 async function balances(page: Page): Promise<Record<string, number>> {
   await page.goto("/ledger");
@@ -45,8 +49,8 @@ test("two semesters from start to archive, with an objection, a correction and t
   await button(aarav, "Poker chips").click();
   await button(aarav, "Continue").click();
   await aarav.getByLabel("Place (optional)").fill("Common room");
-  await aarav.getByLabel("Add a player").selectOption("Test Bela");
-  await aarav.getByLabel("Add a player").selectOption("Test Chirag");
+  await addPlayer(aarav, "Test Bela");
+  await addPlayer(aarav, "Test Chirag");
   await button(aarav, "Rebuy for Test Bela").click();
   await aarav.getByLabel("Final stack of Test Aarav").fill("900");
   await aarav.reload(); // a half-finished form survives
@@ -84,6 +88,7 @@ test("two semesters from start to archive, with an objection, a correction and t
   await look(aarav, "correction");
   await button(aarav, "Ask them to agree").click();
   await expect(aarav.getByText("not yet")).toHaveCount(1);
+  await expect(aarav.getByText("Bought 500 → 500, final 250 → 300")).toBeVisible();
   expect((await balances(bela))["Test Aarav"]).toBe(400);
   await chirag.goto("/");
   await chirag.getByRole("link", { name: /wants to correct a result/ }).click();
@@ -105,6 +110,11 @@ test("two semesters from start to archive, with an objection, a correction and t
   await expect(bela.getByRole("heading", { name: "Test Bela owes Test Aarav 150 chips" })).toBeVisible();
   await expect(bela.locator(".ledger-row")).toHaveCount(1);
 
+  for (const again of [() => bela.reload(), () => bela.goto("/ledger/player/test-player-3")]) {
+    await again(); // opened directly, not by tapping through
+    await expect(bela.locator(".ledger-row").first()).toBeVisible();
+  }
+
   await bela.goto("/ledger/games");
   const [csv] = await Promise.all([bela.waitForEvent("download"), button(bela, "Download as CSV").click()]);
   expect(readFileSync(await csv.path(), "utf8")).toMatch(/Test Aarav,500,850,350,Yes\r\n/);
@@ -113,6 +123,10 @@ test("two semesters from start to archive, with an objection, a correction and t
   await bela.goto("/ledger/check");
   await expect(bela.getByRole("heading", { name: "All good" })).toBeVisible();
   await look(bela, "check");
+  await bela.route("**/api/ledger", (route) => route.abort());
+  await button(bela, "Check again").click();
+  await expect(bela.getByText("so nothing was checked just now")).toBeVisible();
+  await bela.unroute("**/api/ledger");
   const tamper = (change: (r: LedgerResponse) => Promise<void> | void) =>
     bela.route("**/api/ledger", async (route) => {
       const response = await route.fetch();
@@ -131,6 +145,21 @@ test("two semesters from start to archive, with an objection, a correction and t
   await expect(bela.getByRole("heading", { name: "The ledger has been changed" })).toBeVisible();
   await expect(bela.getByText("Entry 3 doesn’t match its fingerprint")).toBeVisible();
   await look(bela, "tampered");
+  await expect(bela.locator(".ranked")).toHaveCount(0); // figures nobody can trust are not shown
+  // Clumsier damage must warn just as clearly, on every page and on a first visit.
+  const damage: ((body: LedgerResponse) => void)[] = [
+    (body) => void body.entries.shift(),
+    (body) => void Object.assign(body.entries[2]!.entry, { players: null }),
+    (body) => void Object.assign(body.entries[2]!, { entry: null }),
+  ];
+  for (const change of damage) {
+    await bela.unroute("**/api/ledger");
+    await tamper(change);
+    for (const path of ["/ledger/debts", "/ledger/check", "/"]) {
+      await bela.goto(path);
+      await expect(bela.getByRole("heading", { name: "The ledger has been changed" }), path).toBeVisible();
+    }
+  }
   // Now they also rebuild every fingerprint, so the chain looks perfect.
   await bela.unroute("**/api/ledger");
   await tamper(async (body) => {
@@ -162,7 +191,7 @@ test("two semesters from start to archive, with an objection, a correction and t
   await bela.goto("/ledger");
   await expect(bela.getByRole("heading", { name: "No games recorded yet" })).toBeVisible();
   await bela.goto("/new/record");
-  await bela.getByLabel("Add a player").selectOption("Test Aarav");
+  await addPlayer(bela, "Test Aarav");
   await bela.getByLabel("Final stack of Test Bela").fill("620");
   await bela.getByLabel("Final stack of Test Aarav").fill("380");
   await button(bela, "Save to the ledger").click();

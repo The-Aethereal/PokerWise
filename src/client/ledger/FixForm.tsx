@@ -16,7 +16,8 @@ export function FixForm({ game, names }: { game: Game; names: Record<string, Pla
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<TextKey | null>(null);
   const id = useRef(crypto.randomUUID()); // the same for every try, so a resend is recognised
-  const changes = changesBetween(game.nets, toInput(rows).map((r, i) => ({ ...r, name: rows[i]!.name })));
+  const after = toInput(rows).map((r, i) => ({ ...r, name: rows[i]!.name }));
+  const changes = changesBetween(game.players, after);
 
   async function send() {
     if (busy) return;
@@ -37,7 +38,7 @@ export function FixForm({ game, names }: { game: Game; names: Record<string, Pla
       {changes.length > 0 && (
         <>
           <h3>{t("fix.whoAgrees")}</h3>
-          <Changes changes={changes} />
+          <Changes changes={changes} before={game.players} after={after} />
         </>
       )}
       <label htmlFor="fix-reason">{t("fix.reason")}</label>

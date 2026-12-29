@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { Component, useEffect, useRef, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { LedgerIcon, PlayIcon, YouIcon } from "./art/icons";
 import { translate, useText } from "./i18n";
@@ -17,6 +17,21 @@ const isIn = (path: string, tab: string) => path === tab || (tab !== "/" && path
 
 export function Wordmark() {
   return <span className="wordmark">{BRAND}</span>;
+}
+
+/** A page that breaks must not take the warnings and the menu down with it. */
+class Boundary extends Component<{ children: ReactNode }, { broken: boolean }> {
+  override state = { broken: false };
+  static getDerivedStateFromError = () => ({ broken: true });
+  override render() {
+    if (!this.state.broken) return this.props.children;
+    return (
+      <>
+        <h1>{translate("error.brokenTitle")}</h1>
+        <p>{translate("error.brokenBody")}</p>
+      </>
+    );
+  }
 }
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -55,7 +70,7 @@ export function Shell({ children }: { children: ReactNode }) {
       </header>
       <main id="main" ref={main} tabIndex={-1}>
         <LedgerAlarm />
-        {children}
+        <Boundary key={path}>{children}</Boundary>
       </main>
     </div>
   );

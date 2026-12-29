@@ -48,6 +48,7 @@ export function Results({ game }: { game: GameView }) {
       <p>{t("results.hands", { count: game.state.handNumber })}</p>
       <Net game={game} />
       <p className="help">{t("results.zero")}</p>
+      {data && !recorded && <p className="status problem">{t("results.waiting")}</p>}
       {recorded && <ShareImage game={recorded} semester={semester!.name} hash={data!.entries[recorded.latest - 1]!.hash} />}
       <Link className="button" href={recorded ? `/ledger/game/${recorded.seq}` : "/"}>
         {t(recorded ? "results.ledger" : "results.done")}

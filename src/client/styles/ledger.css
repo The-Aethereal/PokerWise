@@ -65,3 +65,6 @@ summary { min-height: 44px; display: flex; align-items: center; color: var(--acc
   .edit-rows li { grid-template-columns: 1.3fr 1fr 1fr auto; align-items: end; }
   .edit-rows li > .button, .edit-name { grid-column: auto; }
 }
+
+.changes li { flex-wrap: wrap; }
+.changes .figures { flex-basis: 100%; margin-top: -6px; }

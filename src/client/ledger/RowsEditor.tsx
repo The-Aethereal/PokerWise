@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { Person } from "../../ledger/types";
 import type { RowInput } from "../../shared/ledger-api";
 import { CloseIcon } from "../art/icons";
@@ -71,6 +72,7 @@ export function DifferenceLine({ rows }: { rows: EditRow[] }) {
 /** Picks one more person who has signed in. */
 export function AddPerson({ names, taken, onAdd }: { names: Record<string, { realName: string }>; taken: string[]; onAdd: (who: Person) => void }) {
   const t = useText();
+  const [who, setWho] = useState("");
   const free = Object.entries(names)
     .filter(([id]) => !taken.includes(id))
     .sort(([, a], [, b]) => a.realName.localeCompare(b.realName));
@@ -78,8 +80,8 @@ export function AddPerson({ names, taken, onAdd }: { names: Record<string, { rea
   return (
     <div className="add-person">
       <label htmlFor="add-person">{t("record.add")}</label>
-      <select id="add-person" value="" onChange={(e) => onAdd({ id: e.target.value, name: names[e.target.value]!.realName })}>
-        <option value="" disabled>
+      <select id="add-person" value={who} onChange={(e) => setWho(e.target.value)}>
+        <option value="">
           {t("players.choose")}
         </option>
         {free.map(([id, n]) => (
@@ -88,6 +90,18 @@ export function AddPerson({ names, taken, onAdd }: { names: Record<string, { rea
           </option>
         ))}
       </select>
+      <button
+        className="button quiet"
+        type="button"
+        aria-disabled={!who}
+        onClick={() => {
+          if (!who) return;
+          onAdd({ id: who, name: names[who]!.realName });
+          setWho("");
+        }}
+      >
+        {t("record.addNow")}
+      </button>
     </div>
   );
 }
