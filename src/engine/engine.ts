@@ -3,7 +3,8 @@
  * It never needs to know the cards. Whoever knows the winners sends `award`.
  */
 import { buildPots, split } from "./pots";
-import { RuleError, type Blinds, type Command, type GameEvent, type GameState, type Hand, type Problem, type Seat, type Street } from "./types";
+import { payOut, prizesFor, ranking } from "./tournament";
+import { RuleError, type Blinds, type Command, type GameEvent, type GameState, type Hand, type Pot, type Problem, type Seat, type Street } from "./types";
 
 export const MAX_PLAYERS = 9;
 export const MAX_CHIPS = 1_000_000;
@@ -16,9 +17,11 @@ export interface NewGame {
   firstDealer: string;
   buyIn: number;
   blinds: Blinds;
+  straddles?: boolean;
+  tournament?: { rebuys: boolean } | null;
 }
 
-export function createGame({ players, firstDealer, buyIn, blinds }: NewGame): GameState {
+export function createGame({ players, firstDealer, buyIn, blinds, straddles, tournament }: NewGame): GameState {
   require(players.length >= 1, "need_two_players"); // the rest may still be on their way; dealing needs two
   require(players.length <= MAX_PLAYERS, "table_full");
   require(new Set(players).size === players.length, "already_seated");
@@ -30,6 +33,8 @@ export function createGame({ players, firstDealer, buyIn, blinds }: NewGame): Ga
     seats: players.map((id) => ({ ...emptySeat(id), stack: buyIn, boughtIn: buyIn })),
     button: firstDealer,
     handNumber: 0,
+    extras: { straddles: straddles ?? false, straddler: null, bomb: 0, bounty: 0 },
+    tournament: tournament ? { rebuys: tournament.rebuys, busts: [] } : null,
     phase: "between",
     hand: null,
   };
@@ -84,18 +89,36 @@ export function showsFirst(state: GameState): string | null {
 
 /** Players who will be dealt into the next hand. */
 export function readyPlayers(state: GameState): string[] {
-  return state.seats.filter(isReady).map((s) => s.id);
+  return state.seats.filter((s) => isReady(state, s)).map((s) => s.id);
 }
 
 export function nextDealer(state: GameState): string | null {
-  if (state.handNumber === 0 && isReady(find(state, state.button))) return state.button;
-  return clockwise(state, state.button).find(isReady)?.id ?? null;
+  if (state.handNumber === 0 && isReady(state, find(state, state.button))) return state.button;
+  return clockwise(state, state.button).find((s) => isReady(state, s))?.id ?? null;
 }
 
 /** Everyone in the next hand, in the order cards are dealt: from the left of the next dealer. */
 export function dealingOrder(state: GameState): string[] {
   const dealer = nextDealer(state);
-  return dealer ? clockwise(state, dealer).filter(isReady).map((s) => s.id) : [];
+  return dealer ? clockwise(state, dealer).filter((s) => isReady(state, s)).map((s) => s.id) : [];
+}
+
+/** The one player who may straddle the next hand: the first after the big blind. */
+export function mayStraddle(state: GameState): string | null {
+  const order = dealingOrder(state);
+  const { straddles, bomb } = state.extras;
+  if (!straddles || state.tournament || bomb > 0 || state.phase !== "between" || order.length < 3) return null;
+  const seat = find(state, order[2]!);
+  return seat.stack >= 2 * state.blinds.bigBlind ? seat.id : null;
+}
+
+/** Whether the rest of the board can still be dealt twice. */
+export const canRunTwice = ({ phase, hand }: GameState) => phase === "showdown" && hand!.cardsToCome > 0 && !hand!.twice && hand!.pots.filter((p) => p.eligible.length > 1).every((p) => !p.shares);
+
+/** Who may claim the bounty for the hand just finished: anyone who won part of it. */
+export function bountyWinners({ phase, hand, extras }: GameState): string[] {
+  if (phase !== "between" || !hand || hand.bountyTaken || extras.bounty === 0) return [];
+  return [...new Set(hand.pots.flatMap((p) => p.shares ?? []).filter((s) => s.amount > 0).map((s) => s.id))];
 }
 
 function run(state: GameState, command: Command, events: GameEvent[]): void {
@@ -113,6 +136,11 @@ function run(state: GameState, command: Command, events: GameEvent[]): void {
     case "rebuy": {
       const seat = find(state, command.player);
       require(!seat.left, "not_now");
+      if (state.tournament) {
+        // Only for someone who is out, and only where the host allowed it.
+        require(state.tournament.rebuys && state.phase === "between" && seat.stack === 0 && command.amount === state.buyIn, "not_now");
+        state.tournament.busts = state.tournament.busts.filter((b) => b.id !== seat.id);
+      }
       require(isAmount(command.amount) && command.amount <= state.buyIn, "bad_amount");
       if (state.phase !== "between" && isLive(seat)) {
         // One waiting request at a time, so the limit per rebuy cannot be passed by asking twice.
@@ -128,7 +156,7 @@ function run(state: GameState, command: Command, events: GameEvent[]): void {
     case "sitIn": {
       const seat = find(state, command.player);
       const out = command.type === "sitOut";
-      require(seat.sittingOut !== out && !seat.left, "not_now");
+      require(seat.sittingOut !== out && !seat.left && !state.tournament, "not_now");
       if (!out) seat.away = false;
       seat.sittingOut = out; // Takes effect from the next hand.
       events.push({ type: command.type, player: seat.id });
@@ -170,11 +198,52 @@ function run(state: GameState, command: Command, events: GameEvent[]): void {
       return;
     }
     case "blinds":
-      checkBlinds(command.blinds, state.buyIn);
+      checkBlinds(command.blinds, state.tournament ? MAX_CHIPS : state.buyIn); // tournament blinds outgrow the buy-in
       state.blinds = { ...command.blinds };
       events.push({ type: "blinds", ...state.blinds });
       return;
+    case "straddle": {
+      const { extras } = state;
+      if (command.on) {
+        require(mayStraddle(state) === command.player && extras.straddler === null, "not_now");
+        extras.straddler = command.player;
+        events.push({ type: "straddle", player: command.player, amount: 2 * state.blinds.bigBlind });
+      } else {
+        require(state.phase === "between" && extras.straddler === command.player, "not_now");
+        extras.straddler = null;
+        events.push({ type: "straddleOff", player: command.player });
+      }
+      return;
+    }
+    case "bomb":
+    case "bounty": {
+      require(state.phase === "between" && !state.tournament, "not_now");
+      require(command.amount === 0 || (isAmount(command.amount) && command.amount <= state.buyIn), "bad_amount");
+      require(state.extras[command.type] !== command.amount, "not_now");
+      state.extras[command.type] = command.amount;
+      if (command.type === "bomb") state.extras.straddler = null;
+      events.push({ type: command.type === "bomb" ? "bombSet" : "bountySet", amount: command.amount });
+      return;
+    }
+    case "claimBounty":
+      return collectBounty(state, command.player, events);
+    case "runTwice": {
+      require(canRunTwice(state), "not_now");
+      const hand = state.hand!;
+      hand.twice = true;
+      // Each board decides half of every pot. An odd chip belongs to the first.
+      hand.pots = hand.pots.flatMap((pot): Pot[] => {
+        if (pot.shares) return [pot];
+        const second = Math.floor(pot.amount / 2);
+        const halves: Pot[] = [{ ...pot, amount: pot.amount - second, board: 1 }];
+        if (second > 0) halves.push({ ...pot, amount: second, board: 2 });
+        return halves;
+      });
+      events.push({ type: "runTwice" });
+      return;
+    }
     case "join": {
+      require(!state.tournament || state.handNumber === 0, "not_now");
       require(!state.seats.some((s) => s.id === command.player), "already_seated");
       require(state.seats.length < MAX_PLAYERS, "table_full");
       const seat = { ...emptySeat(command.player), stack: state.buyIn, boughtIn: state.buyIn, missedHand: state.handNumber > 0 };
@@ -184,6 +253,7 @@ function run(state: GameState, command: Command, events: GameEvent[]): void {
     }
     case "end":
       require(state.phase === "between", "not_now");
+      if (state.tournament && state.handNumber > 0) givePrizes(state, events);
       state.phase = "ended";
       events.push({ type: "end" });
   }
@@ -197,7 +267,7 @@ function deal(state: GameState, events: GameEvent[]): void {
 
   const owesBlind = new Set<string>();
   for (const seat of state.seats) {
-    seat.dealtIn = isReady(seat);
+    seat.dealtIn = isReady(state, seat);
     if (seat.dealtIn && seat.missedHand) owesBlind.add(seat.id);
     seat.missedHand = !seat.dealtIn;
   }
@@ -205,7 +275,13 @@ function deal(state: GameState, events: GameEvent[]): void {
   const headsUp = order.length === 2;
   const small = headsUp ? order[1]! : order[0]!;
   const big = headsUp ? order[0]! : order[1]!;
-  const { smallBlind, bigBlind, ante } = state.blinds;
+  const { smallBlind, bigBlind } = state.blinds;
+  const { bomb } = state.extras;
+  const ante = bomb || state.blinds.ante;
+  const straddler = headsUp || bomb ? undefined : order.find((s, i) => i === 2 && s.id === state.extras.straddler && s.stack - ante >= 2 * bigBlind);
+  state.extras.straddler = null;
+  state.extras.bomb = 0;
+  const players = order.map((s) => ({ id: s.id, had: s.stack }));
   state.phase = "betting";
   state.hand = {
     number: state.handNumber,
@@ -213,16 +289,21 @@ function deal(state: GameState, events: GameEvent[]): void {
     smallBlind: small.id,
     bigBlind: big.id,
     minBet: bigBlind,
-    street: "preflop",
-    currentBet: bigBlind,
-    minRaise: bigBlind,
+    street: bomb ? "flop" : "preflop",
+    currentBet: bomb ? 0 : straddler ? 2 * bigBlind : bigBlind,
+    minRaise: straddler ? 2 * bigBlind : bigBlind,
     toAct: null,
     riverAggressor: null,
     pots: [],
     cardsToCome: 0,
+    players,
+    bomb: bomb > 0,
+    twice: false,
+    bountyTaken: false,
   };
   events.push({ type: "dealt", hand: state.handNumber, player: state.button });
 
+  if (bomb) events.push({ type: "bombPot", amount: bomb });
   for (const seat of order) {
     const amount = Math.min(ante, seat.stack);
     if (amount === 0) continue;
@@ -230,13 +311,22 @@ function deal(state: GameState, events: GameEvent[]): void {
     seat.inPot += amount;
     events.push({ type: "ante", player: seat.id, amount });
   }
+  if (bomb) {
+    events.push({ type: "street", street: "flop" });
+    advance(state, state.button, events);
+    return;
+  }
   for (const seat of order) {
     const kind = seat === big ? "bigBlind" : owesBlind.has(seat.id) ? "lateBlind" : seat === small ? "smallBlind" : null;
     if (!kind) continue;
     const amount = putIn(seat, kind === "smallBlind" ? smallBlind : bigBlind);
     if (amount > 0) events.push({ type: kind, player: seat.id, amount });
   }
-  advance(state, big.id, events);
+  if (straddler) {
+    const posted = straddler.bet; // a late blind may already lie there
+    events.push({ type: "straddle", player: straddler.id, amount: posted + putIn(straddler, 2 * bigBlind - posted) });
+  }
+  advance(state, (straddler ?? big).id, events);
 }
 
 function act(state: GameState, command: Extract<Command, { type: "fold" | "check" | "call" | "raise" }>, events: GameEvent[]): void {
@@ -365,9 +455,43 @@ function give(state: GameState, index: number, winners: string[], events: GameEv
   }
 }
 
+function collectBounty(state: GameState, player: string, events: GameEvent[]): void {
+  require(bountyWinners(state).includes(player), "not_now");
+  const hand = state.hand!;
+  hand.bountyTaken = true;
+  const winner = find(state, player);
+  for (const { id } of hand.players) {
+    const seat = state.seats.find((s) => s.id === id);
+    if (!seat || seat === winner) continue;
+    const amount = Math.min(state.extras.bounty, seat.stack);
+    if (amount === 0) continue;
+    seat.stack -= amount;
+    winner.stack += amount;
+    events.push({ type: "bounty", player, from: id, amount });
+  }
+}
+
+/** Turns the final standing into prizes. The chips handed out are exactly the chips bought. */
+function givePrizes(state: GameState, events: GameEvent[]): void {
+  const total = state.seats.reduce((sum, s) => sum + s.boughtIn, 0);
+  const ranked = ranking(state.seats, state.tournament!.busts);
+  const prizes = payOut(ranked, prizesFor(state.seats.length, total));
+  for (const id of ranked.flat()) {
+    find(state, id).stack = prizes[id]!;
+    if (prizes[id]! > 0) events.push({ type: "prize", player: id, amount: prizes[id]! });
+  }
+}
+
 function finishIfAwarded(state: GameState, events: GameEvent[]): void {
   if (state.hand!.pots.some((p) => !p.shares)) return;
   state.phase = "between";
+  if (state.tournament) {
+    for (const { id, had } of state.hand!.players) {
+      if (find(state, id).stack > 0) continue;
+      state.tournament.busts.push({ id, had, hand: state.handNumber });
+      events.push({ type: "bust", player: id });
+    }
+  }
   for (const seat of state.seats) {
     Object.assign(seat, { dealtIn: false, folded: false, bet: 0, inPot: 0, acted: false });
     if (seat.waitingRebuy > 0) {
@@ -406,7 +530,8 @@ function find(state: GameState, id: string): Seat {
 }
 
 const isLive = (seat: Seat) => seat.dealtIn && !seat.folded;
-const isReady = (seat: Seat) => !seat.sittingOut && seat.stack > 0;
+/** In a tournament, people who are absent still get cards and pay the blinds. */
+const isReady = (state: GameState, seat: Seat) => seat.stack > 0 && (state.tournament !== null || !seat.sittingOut);
 const live = (state: GameState) => state.seats.filter(isLive);
 const isAmount = (n: number) => Number.isSafeInteger(n) && n > 0 && n <= MAX_CHIPS;
 

@@ -1,3 +1,5 @@
+import type { Bust } from "./tournament";
+
 /** All amounts are whole chips. */
 export interface Blinds {
   smallBlind: number;
@@ -41,6 +43,8 @@ export interface Pot {
   eligible: string[];
   /** Who received it, once it is awarded. */
   shares: Share[] | null;
+  /** Which board decides it, when the rest of the board is dealt twice. */
+  board?: 1 | 2;
 }
 
 export interface Hand {
@@ -60,6 +64,30 @@ export interface Hand {
   pots: Pot[];
   /** Community cards still to be dealt when the betting ended early. */
   cardsToCome: number;
+  /** Everyone dealt in, with their chips before the hand. */
+  players: { id: string; had: number }[];
+  bomb: boolean;
+  twice: boolean;
+  /** The 7-2 bounty of this hand has been collected. */
+  bountyTaken: boolean;
+}
+
+/** Agreed or chosen additions to the usual rules. Zero and false mean off. */
+export interface Extras {
+  /** Whether the player after the big blind may straddle at all. */
+  straddles: boolean;
+  /** Who straddles the next hand. */
+  straddler: string | null;
+  /** Everyone's ante if the next hand is a bomb pot. */
+  bomb: number;
+  /** What each player gives someone who wins with seven-two. Stays on until turned off. */
+  bounty: number;
+}
+
+export interface Tournament {
+  rebuys: boolean;
+  /** Who is out, in the order it happened. */
+  busts: Bust[];
 }
 
 export interface GameState {
@@ -69,6 +97,9 @@ export interface GameState {
   seats: Seat[];
   button: string;
   handNumber: number;
+  extras: Extras;
+  /** Null in ordinary games. */
+  tournament: Tournament | null;
   phase: "between" | "betting" | "showdown" | "ended";
   /** The current hand, or the one just finished. */
   hand: Hand | null;
@@ -93,6 +124,13 @@ export type Command =
   | { type: "order"; players: string[]; firstDealer: string }
   /** `after` is the player on the newcomer's right-hand side, one seat earlier. */
   | { type: "join"; player: string; after: string }
+  /** The next player after the big blind doubles it before seeing any card, or thinks again. */
+  | { type: "straddle"; player: string; on: boolean }
+  /** Zero calls it off. */
+  | { type: "bomb"; amount: number }
+  | { type: "bounty"; amount: number }
+  | { type: "claimBounty"; player: string }
+  | { type: "runTwice" }
   | { type: "end" };
 
 export type GameEvent =
@@ -108,6 +146,14 @@ export type GameEvent =
   | { type: "sitOut" | "sitIn" | "join" | "away" | "back" | "leave" | "unseat"; player: string }
   | { type: "order" }
   | { type: "blinds"; smallBlind: number; bigBlind: number; ante: number }
+  | { type: "straddle"; player: string; amount: number }
+  | { type: "straddleOff"; player: string }
+  | { type: "bombSet" | "bountySet"; amount: number }
+  | { type: "bombPot"; amount: number }
+  | { type: "bounty"; player: string; from: string; amount: number }
+  | { type: "runTwice" }
+  | { type: "bust"; player: string }
+  | { type: "prize"; player: string; amount: number }
   | { type: "end" };
 
 export type Problem =

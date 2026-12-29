@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { apply, contenders, createGame, options, potTotal, readyPlayers, showsFirst } from "../../src/engine/engine";
+import { apply, bountyWinners, canRunTwice, contenders, createGame, mayStraddle, options, potTotal, readyPlayers, showsFirst, type NewGame } from "../../src/engine/engine";
 import { MAX_UNDO, record, undo, type Recorded } from "../../src/engine/history";
 import { buildPots } from "../../src/engine/pots";
+import { blindsAt, payOut, prizesFor, ranking } from "../../src/engine/tournament";
 import type { Blinds, Command, GameEvent, GameState, Pot } from "../../src/engine/types";
 
 const BLINDS: Blinds = { smallBlind: 10, bigBlind: 20, ante: 0 };
@@ -10,9 +11,9 @@ const BLINDS: Blinds = { smallBlind: 10, bigBlind: 20, ante: 0 };
 class Game {
   state: GameState;
   events: GameEvent[] = [];
-  constructor(stacks: Record<string, number>, blinds = BLINDS, buyIn = 500) {
+  constructor(stacks: Record<string, number>, blinds = BLINDS, buyIn = 500, more: Partial<NewGame> = {}) {
     const players = Object.keys(stacks);
-    this.state = createGame({ players, firstDealer: players[0]!, buyIn, blinds });
+    this.state = createGame({ players, firstDealer: players[0]!, buyIn, blinds, ...more });
     for (const seat of this.state.seats) seat.stack = seat.boughtIn = stacks[seat.id]!;
   }
   do(command: Command) {
@@ -298,6 +299,134 @@ describe("away and leaving", () => {
   });
 });
 
+describe("straddle", () => {
+  const table = () => new Game({ A: 500, B: 500, C: 500, D: 500 }, BLINDS, 500, { straddles: true });
+
+  it("doubles the big blind and acts last before the flop", () => {
+    const g = table();
+    expect(mayStraddle(g.state)).toBe("D");
+    g.refuses({ type: "straddle", player: "A", on: true }, "not_now").do({ type: "straddle", player: "D", on: true }).deal();
+    expect([g.bet("D"), g.toAct, g.options.call, g.options.raise!.min]).toEqual([40, "A", 40, 80]);
+    g.play("A call", "B call", "C call");
+    expect(g.options).toMatchObject({ player: "D", canCheck: true });
+    g.play("D 120", "A fold", "B fold", "C call");
+    expect(g.state.hand!.street).toBe("flop");
+    expect(g.state.extras.straddler).toBeNull(); // one hand only
+  });
+
+  it("is only for tables that allow it, with three players and enough chips", () => {
+    expect(mayStraddle(new Game({ A: 500, B: 500, C: 500 }).state)).toBeNull();
+    expect(mayStraddle(new Game({ A: 500, B: 500 }, BLINDS, 500, { straddles: true }).state)).toBeNull();
+    expect(mayStraddle(new Game({ A: 39, B: 500, C: 500 }, BLINDS, 500, { straddles: true }).state)).toBeNull();
+    const g = table().do({ type: "straddle", player: "D", on: true }).do({ type: "straddle", player: "D", on: false }).deal();
+    expect(g.bet("D")).toBe(0);
+  });
+
+  it("lapses when the seats change so that someone else is next", () => {
+    const g = table().do({ type: "straddle", player: "D", on: true }).do({ type: "sitOut", player: "B" }).deal();
+    expect([g.bet("C"), g.bet("D"), g.bet("A")]).toEqual([10, 20, 0]);
+  });
+});
+
+describe("bomb pot", () => {
+  it("takes the same from everyone and starts at the flop, left of the button", () => {
+    const g = new Game({ A: 500, B: 500, C: 25 }).do({ type: "bomb", amount: 40 }).deal();
+    expect([potTotal(g.state), g.state.hand!.street, g.toAct, g.bet("B")]).toEqual([105, "flop", "B", 0]);
+    expect(g.options).toMatchObject({ canCheck: true, raise: { min: 20 } });
+    g.play("B 60", "A call");
+    expect(g.state.hand!.street).toBe("turn");
+    g.play("B check", "A check", "B check", "A check");
+    expect(pots(g)).toEqual([[75, "ABC"], [150, "AB"]]);
+    g.award(0, "C").award(1, "A").deal(); // the next hand is ordinary again
+    expect(g.state.hand!.street).toBe("preflop");
+  });
+
+  it("goes straight to the showdown when it takes everyone's last chips", () => {
+    const g = new Game({ A: 30, B: 20, C: 40 }).do({ type: "bomb", amount: 40 }).deal();
+    expect([g.state.phase, g.state.hand!.cardsToCome]).toEqual(["showdown", 2]);
+  });
+});
+
+describe("seven-two bounty", () => {
+  it("collects from everyone dealt in, up to what they have, once, and only for a winner", () => {
+    const g = new Game({ A: 500, B: 500, C: 50, D: 500 }).do({ type: "bounty", amount: 40 }).do({ type: "sitOut", player: "D" }).deal();
+    g.play("A 100", "B fold", "C call"); // A 100, C all-in for 50
+    expect(bountyWinners(g.state)).toEqual([]);
+    g.award(0, "A");
+    expect(bountyWinners(g.state)).toEqual(["A"]);
+    g.refuses({ type: "claimBounty", player: "B" }, "not_now");
+    const before = g.stack("A");
+    g.do({ type: "claimBounty", player: "A" });
+    expect([g.stack("A") - before, g.stack("B"), g.stack("C"), g.stack("D")]).toEqual([40, 450, 0, 500]); // C had nothing left
+    g.refuses({ type: "claimBounty", player: "A" }, "not_now");
+  });
+});
+
+describe("running it twice", () => {
+  it("gives each board half of every pot, with the odd chip to the first", () => {
+    const g = new Game({ A: 500, B: 200, C: 81 }).deal().play("A 500", "B call", "C call");
+    expect(canRunTwice(g.state)).toBe(true);
+    g.do({ type: "runTwice" }).refuses({ type: "runTwice" }, "not_now");
+    expect(g.state.hand!.pots.map((p) => [p.amount, p.board, p.eligible.join("")])).toEqual([[122, 1, "ABC"], [121, 2, "ABC"], [119, 1, "AB"], [119, 2, "AB"]]);
+    g.award(0, "C").award(1, "A").award(2, "B").award(3, "A");
+    expect([g.stack("A"), g.stack("B"), g.stack("C")]).toEqual([300 + 121 + 119, 119, 122]);
+  });
+
+  it("is not possible once a pot is awarded or all cards are out", () => {
+    const g = new Game({ A: 500, B: 200, C: 81 }).deal().play("A 500", "B call", "C call").award(0, "C");
+    g.refuses({ type: "runTwice" }, "not_now");
+    const h = new Game({ A: 500, B: 500 }).deal().play("A call", "B check", "B check", "A check", "B check", "A check", "B check", "A check");
+    h.refuses({ type: "runTwice" }, "not_now");
+  });
+});
+
+describe("tournament", () => {
+  const cup = (stacks: Record<string, number>, rebuys = false) => new Game(stacks, BLINDS, 500, { tournament: { rebuys } });
+
+  it("shares the prizes by the number of players, with the rest to first place", () => {
+    expect([prizesFor(2, 1000), prizesFor(4, 2000), prizesFor(5, 2505), prizesFor(6, 3000), prizesFor(7, 3501), prizesFor(9, 4500)]).toEqual([[1000], [2000], [1754, 751], [2100, 900], [1751, 1050, 700], [2250, 1350, 900]]);
+  });
+
+  it("raises the blinds level by level", () => {
+    expect([0, 1, 2, 3, 99].map((n) => blindsAt(BLINDS, n).bigBlind)).toEqual([20, 30, 40, 60, 2560]);
+  });
+
+  it("ranks by who lasted longest, then by chips at the start of the last hand", () => {
+    const seats = createGame({ players: [..."ABCDE"], firstDealer: "A", buyIn: 500, blinds: BLINDS }).seats;
+    seats.forEach((s, i) => (s.stack = [900, 0, 0, 0, 0][i]!));
+    const ranked = ranking(seats, [{ id: "B", had: 100, hand: 3 }, { id: "C", had: 300, hand: 7 }, { id: "D", had: 200, hand: 7 }, { id: "E", had: 200, hand: 7 }]);
+    expect(ranked).toEqual([["A"], ["C"], ["D", "E"], ["B"]]);
+    expect(payOut([["A"], ["B", "C"], ["D"]], [500, 301, 200])).toEqual({ A: 500, B: 251, C: 250, D: 0 });
+  });
+
+  it("plays to one winner, and records prize minus buy-in", () => {
+    const g = cup({ A: 500, B: 500, C: 500 }).deal().play("A 500", "B call", "C fold").award(0, "B");
+    expect(g.events).toContainEqual({ type: "bust", player: "A" });
+    g.refuses({ type: "rebuy", player: "A", amount: 500 }, "not_now").refuses({ type: "join", player: "N", after: "A" }, "not_now").refuses({ type: "sitOut", player: "B" }, "not_now");
+    for (let hands = 0; readyPlayers(g.state).length > 1; hands++) {
+      expect(hands).toBeLessThan(10);
+      g.deal();
+      for (let can = options(g.state); can; can = options(g.state)) g.do(can.raise ? { type: "raise", player: can.player, to: can.raise.max } : { type: "call", player: can.player });
+      for (let pot = g.state.hand!.pots.findIndex((p) => !p.shares); pot >= 0; pot = g.state.hand!.pots.findIndex((p) => !p.shares)) g.award(pot, "C");
+    }
+    g.do({ type: "end" });
+    expect(g.state.seats.map((s) => s.stack - s.boughtIn)).toEqual([-500, -500, 1000]);
+  });
+
+  it("keeps dealing in people who are absent, who pay the blinds", () => {
+    const g = cup({ A: 500, B: 500, C: 500 }).deal().do({ type: "away", player: "B" }).play("A fold").deal();
+    expect([g.state.seats[1]!.dealtIn, g.state.phase]).toEqual([true, "betting"]);
+    g.do({ type: "leave", player: "C" });
+    expect(readyPlayers(g.state)).toEqual(["A", "B", "C"]);
+  });
+
+  it("lets someone who is out buy back in only where that was agreed", () => {
+    const g = cup({ A: 500, B: 500, C: 500 }, true).deal().play("A 500", "B call", "C fold").award(0, "B");
+    g.refuses({ type: "rebuy", player: "B", amount: 500 }, "not_now").refuses({ type: "rebuy", player: "A", amount: 100 }, "not_now").do({ type: "rebuy", player: "A", amount: 500 });
+    expect([g.stack("A"), g.state.tournament!.busts]).toEqual([500, []]);
+  });
+});
+
 describe("undo", () => {
   const start = (): Recorded => ({ state: new Game({ A: 500, B: 500, C: 500 }).state, past: [] });
   const all = (r: Recorded, ...commands: Command[]) => commands.reduce((x, c) => record(x, c).next, r);
@@ -377,7 +506,7 @@ describe("random games", () => {
     const rnd = random(run);
     const int = (from: number, to: number) => from + Math.floor(rnd() * (to - from + 1));
     const pick = <T>(list: T[]) => list[int(0, list.length - 1)]!;
-    const seen = { sidePots: 0, chops: 0, rebuys: 0, waiting: 0, shortRaises: 0, showdowns: 0, away: 0 };
+    const seen = { sidePots: 0, chops: 0, rebuys: 0, waiting: 0, shortRaises: 0, showdowns: 0, away: 0, straddles: 0, bombs: 0, bounties: 0, twice: 0 };
     let hands = 0;
     let problem = "";
     const balanced = (s: GameState) => {
@@ -390,7 +519,7 @@ describe("random games", () => {
       const players = Array.from({ length: int(2, 9) }, (_, i) => `p${i}`);
       const bigBlind = int(2, 40);
       const blinds = { smallBlind: int(1, bigBlind), bigBlind, ante: rnd() < 0.3 ? int(1, bigBlind) : 0 };
-      let state = createGame({ players, firstDealer: pick(players), buyIn: int(bigBlind, 600), blinds });
+      let state = createGame({ players, firstDealer: pick(players), buyIn: int(bigBlind, 600), blinds, straddles: rnd() < 0.5 });
       for (const seat of state.seats) seat.stack = seat.boughtIn = int(1, 900);
       const go = (command: Command) => {
         const { state: next, events } = apply(state, command);
@@ -399,6 +528,9 @@ describe("random games", () => {
         for (const e of events) {
           if (e.type === "rebuy") seen.rebuys++;
           if (e.type === "rebuyWaiting") seen.waiting++;
+          if (e.type === "straddle" && command.type === "deal") seen.straddles++;
+          if (e.type === "bombPot") seen.bombs++;
+          if (e.type === "bounty") seen.bounties++;
         }
       };
 
@@ -410,6 +542,10 @@ describe("random games", () => {
         }
         if (state.seats.length < 9 && rnd() < 0.05) go({ type: "join", player: `j${hands}`, after: pick(state.seats).id });
         if (readyPlayers(state).length < 2) break;
+        if (rnd() < 0.1) go({ type: "bomb", amount: state.extras.bomb ? 0 : int(1, state.buyIn) });
+        if (rnd() < 0.1) go({ type: "bounty", amount: state.extras.bounty ? 0 : int(1, state.buyIn) });
+        const next = mayStraddle(state);
+        if (next && rnd() < 0.5) go({ type: "straddle", player: next, on: true });
         go({ type: "deal" });
         hands++;
         let last = state;
@@ -442,6 +578,10 @@ describe("random games", () => {
           if (state.hand!.pots.length > 1) seen.sidePots++;
           expect(asMap(state.hand!.pots)).toEqual(slowPots(state));
           expect(buildPots(state.seats).map((p) => p.amount)).toEqual(state.hand!.pots.map((p) => p.amount));
+          if (canRunTwice(state) && rnd() < 0.5) {
+            go({ type: "runTwice" });
+            seen.twice++;
+          }
           // Random hand strengths with plenty of ties. The best eligible hands win each pot.
           const strength = new Map(state.seats.map((s) => [s.id, int(1, 4)]));
           const fair = new Map<string, number>(); // each winner's exact share, before odd chips
@@ -463,6 +603,8 @@ describe("random games", () => {
             if (Math.abs(won - (fair.get(s.id) ?? 0)) >= shared) problem = `${s.id} won ${won}, fair share ${fair.get(s.id)}`;
           }
         }
+        const lucky = bountyWinners(state);
+        if (lucky.length > 0 && rnd() < 0.5) go({ type: "claimBounty", player: pick(lucky) });
         if (last.handNumber !== state.handNumber) problem = "hand number changed";
         if (problem) throw new Error(`${problem} (run ${run}, hand ${hands})`);
       }

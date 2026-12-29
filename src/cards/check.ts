@@ -94,6 +94,10 @@ export interface CardsSeen {
   mine: { player: string; cards: SeenCard[] } | null;
   board: SeenCard[];
   shown: Record<string, SeenCard[]>;
+  /** The second run of the board, if there was one. */
+  board2?: SeenCard[];
+  /** Cards that would have come, turned over after an early end. */
+  rabbit?: SeenCard[];
 }
 
 const same = (a: Record<string, string>, b: Record<string, string>) => Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => a[k] === b[k]);
@@ -129,7 +133,9 @@ export async function checkHand(fair: FairRecord, part: MyPart | null, seen: Car
   }
 
   // Each card must come from exactly the place that belongs to its player, or to the board.
-  const places: [SeenCard, number | undefined][] = seen.board.map((c, i) => [c, i < 10 ? boardStart(fair) + i : undefined]);
+  const places: [SeenCard, number | undefined][] = seen.board.map((c, i) => [c, i < 5 ? boardStart(fair) + i : undefined]);
+  seen.board2?.forEach((c, i) => places.push([c, i < 5 ? boardStart(fair) + 5 + i : undefined]));
+  seen.rabbit?.forEach((c, i) => places.push([c, seen.board.length + i < 5 ? boardStart(fair) + seen.board.length + i : undefined]));
   const hands = Object.entries(seen.shown);
   if (seen.mine) hands.push([seen.mine.player, seen.mine.cards]);
   for (const [player, two] of hands) two.forEach((c, i) => places.push([c, dealtTo(fair, player)[i]]));
