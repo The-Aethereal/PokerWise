@@ -6,7 +6,7 @@ PokerWise is a free website for a group of IIT Roorkee students who play No-Limi
 
 **[Open PokerWise](https://pokerwise.suryanshsaxena05.workers.dev)** (playing needs an IITR Google account) · **[See how the deal stays fair](https://pokerwise.suryanshsaxena05.workers.dev/fair)** (open to everyone)
 
-<a href="https://github.com/The-Aethereal/PokerWise/blob/main/docs/demo.mp4"><img src="docs/demo.jpg" alt="Watch the one-minute PokerWise demo, with sound and captions" width="100%"></a>
+<a href="https://cdn.jsdelivr.net/gh/The-Aethereal/PokerWise@0665982/docs/demo.mp4"><img src="docs/demo.jpg" alt="Watch the one-minute PokerWise demo, with sound and captions" width="100%"></a>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/deal-dark.svg">
