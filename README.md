@@ -4,6 +4,8 @@
 
 PokerWise is a free website for a group of IIT Roorkee students who play No-Limit Texas Hold'em with chips that are only ever points. It runs the whole game, or just the part they lack equipment for, and keeps one chip ledger for the semester.
 
+**[Open PokerWise](https://pokerwise.suryanshsaxena05.workers.dev)** (playing needs an IITR Google account) · **[See how the deal stays fair](https://pokerwise.suryanshsaxena05.workers.dev/fair)** (open to everyone)
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/deal-dark.svg">
   <img src="docs/deal-light.svg" alt="A hand dealt fairly: two decks are sealed, three phones each add a secret number, the numbers pick deck B, deck A is opened to show 52 different cards, and ada's full house beats mia's flush." width="100%">
